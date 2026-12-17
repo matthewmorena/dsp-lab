@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from dsp_lab.signals import _resolve_num_samples
+from dsp_lab.signals import _resolve_num_samples, time_axis
 
 
 @pytest.mark.parametrize(
@@ -153,3 +153,133 @@ def test_resolve_num_samples_rejects_nonfinite_product():
             sample_rate=48000,
             duration=1e308,
         )
+
+
+def test_time_axis_matches_known_coordinates():
+    result = time_axis(
+        sample_rate=4,
+        duration=1.0,
+    )
+
+    expected = np.array([0.0, 0.25, 0.5, 0.75])
+
+    np.testing.assert_array_equal(result, expected)
+
+
+@pytest.mark.parametrize(
+    ("sample_rate", "duration", "expected_count"),
+    [
+        (44100, 1.0, 44100),
+        (48000, 1.0, 48000),
+        (96000, 0.5, 48000),
+        (48000, 0.12345, 5926),
+    ],
+)
+def test_time_axis_shape_and_dtype(
+    sample_rate,
+    duration,
+    expected_count,
+):
+    result = time_axis(
+        sample_rate=sample_rate,
+        duration=duration,
+    )
+
+    assert result.shape == (expected_count,)
+    assert result.dtype == np.float64
+
+
+def test_time_axis_accepts_explicit_sample_count():
+    result = time_axis(
+        sample_rate=48000,
+        num_samples=4096,
+    )
+
+    assert result.shape == (4096,)
+
+
+@pytest.mark.parametrize("sample_rate", [44100, 48000, 96000])
+def test_time_axis_first_and_last_sample(sample_rate):
+    num_samples = 4096
+
+    result = time_axis(
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+    )
+
+    assert result[0] == 0.0
+    assert result[-1] == pytest.approx(
+        (num_samples - 1) / sample_rate,
+        rel=0.0,
+        abs=1e-15,
+    )
+
+
+@pytest.mark.parametrize("sample_rate", [44100, 48000, 96000])
+def test_time_axis_has_correct_sample_spacing(sample_rate):
+    result = time_axis(
+        sample_rate=sample_rate,
+        duration=1.0,
+    )
+
+    intervals = np.diff(result)
+
+    np.testing.assert_allclose(
+        intervals,
+        1.0 / sample_rate,
+        rtol=0.0,
+        atol=1e-15,
+    )
+
+
+def test_time_axis_preserves_sample_rate_after_rounding():
+    result = time_axis(
+        sample_rate=48000,
+        duration=0.12345,
+    )
+
+    assert result.size == 5926
+
+    np.testing.assert_allclose(
+        np.diff(result),
+        1.0 / 48000,
+        rtol=0.0,
+        atol=1e-15,
+    )
+
+
+def test_time_axis_single_sample():
+    result = time_axis(
+        sample_rate=48000,
+        num_samples=1,
+    )
+
+    np.testing.assert_array_equal(
+        result,
+        np.array([0.0]),
+    )
+
+
+def test_time_axis_accepts_numpy_scalars():
+    result = time_axis(
+        sample_rate=np.int64(8),
+        duration=np.float64(0.5),
+    )
+
+    np.testing.assert_array_equal(
+        result,
+        np.array([0.0, 0.125, 0.25, 0.375]),
+    )
+
+
+def test_time_axis_rejects_invalid_sample_rate():
+    with pytest.raises(ValueError, match="sample_rate"):
+        time_axis(
+            sample_rate=0,
+            num_samples=1024,
+        )
+
+
+def test_time_axis_rejects_missing_length():
+    with pytest.raises(ValueError, match="exactly one"):
+        time_axis(sample_rate=48000)

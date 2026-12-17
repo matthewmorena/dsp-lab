@@ -3,6 +3,9 @@
 import math
 from numbers import Integral, Real
 
+import numpy as np
+from numpy.typing import NDArray
+
 
 def _resolve_num_samples(
     *,
@@ -53,3 +56,41 @@ def _resolve_num_samples(
         raise ValueError("duration must resolve to at least one sample")
 
     return resolved_num_samples
+
+
+def time_axis(
+    *,
+    sample_rate: int,
+    duration: float | None = None,
+    num_samples: int | None = None,
+) -> NDArray[np.float64]:
+    """Generate discrete-time sample coordinates in seconds.
+
+    The time axis begins at zero and contains equally spaced
+    samples with an interval of 1 / sample_rate.
+
+    Exactly one of duration or num_samples must be provided.
+    Duration-based lengths are rounded to the nearest sample
+    using ties-to-even rounding.
+
+    Parameters
+    ----------
+    sample_rate : int
+        Sampling frequency in Hz.
+    duration : float, optional
+        Requested duration in seconds.
+    num_samples : int, optional
+        Explicit number of samples.
+
+    Returns
+    -------
+    NDArray[np.float64]
+        One-dimensional array of sample timestamps in seconds.
+    """
+    count = _resolve_num_samples(
+        sample_rate=sample_rate,
+        duration=duration,
+        num_samples=num_samples,
+    )
+
+    return np.arange(count, dtype=np.float64) / int(sample_rate)
