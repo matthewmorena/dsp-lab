@@ -54,3 +54,6 @@ python -m build
 
 - [Design](docs/design.md) — Architecture and engineering principles.
 - [Roadmap](docs/roadmap.md) — Planned development milestones.
+- [Signal Conventions](docs/signal_conventions.md) —
+  Foundational signal representation and numerical
+  conventions.

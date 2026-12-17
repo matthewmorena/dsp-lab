@@ -48,17 +48,15 @@ Planned areas of responsibility include:
 - Experiment orchestration
 - Numerical reference fixture generation
 
-## Open Design Decisions
+## Foundational Signal Conventions
 
-The following conventions will be established before implementing the corresponding functionality:
+DSP Lab uses a functional, array-oriented approach to
+audio signal representation and numerical computation.
 
-- Signal representation and channel layout
-- Floating-point precision
-- Sample rate and duration conventions
-- Amplitude normalization
-- Decibel and loudness measurement conventions
-- Spectral normalization and windowing
-- Numerical tolerances
-- Experiment metadata and output formats
+The foundational conventions governing signal layout,
+numerical precision, amplitude representation, sample
+rates, discrete-time indexing, validation, and mutability
+are defined in [Signal Conventions](signal_conventions.md).
 
-These decisions should be driven by practical research requirements and documented as the library develops.
+These conventions serve as the shared contract for all
+signal generation, processing, and analysis modules.

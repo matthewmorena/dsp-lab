@@ -6,21 +6,45 @@ The roadmap describes the planned development of DSP Lab. Milestone scope and or
 
 **Status:** In progress
 
-- [ ] Initialize Git repository.
-- [ ] Establish Python package structure.
-- [ ] Configure package metadata and build system.
-- [ ] Establish virtual environment and editable installation.
-- [ ] Configure pytest.
-- [ ] Configure linting and formatting.
-- [ ] Establish continuous integration.
-- [ ] Validate package installation and distribution builds.
-- [ ] Establish initial documentation.
+- [X] Initialize Git repository.
+- [X] Establish Python package structure.
+- [X] Configure package metadata and build system.
+- [X] Establish virtual environment and editable installation.
+- [X] Configure pytest.
+- [X] Configure linting and formatting.
+- [X] Establish continuous integration.
+- [X] Validate package installation and distribution builds.
+- [X] Establish initial documentation.
 
 ## M001 — Signal Generation
 
-**Status:** Planned
+**Status:** In progress
 
-Establish foundational signal representation conventions and deterministic signal generators, beginning with sine waves, impulses, and silence.
+Establish foundational signal representation conventions
+and deterministic signal generation utilities.
+
+### Scope
+
+- [x] Define and document foundational signal conventions.
+- [ ] Add NumPy as a runtime dependency.
+- [ ] Implement shared sample count resolution.
+- [ ] Implement discrete-time axis generation.
+- [ ] Implement sinusoidal signal generation.
+- [ ] Implement silence generation.
+- [ ] Implement impulse generation.
+- [ ] Validate analytical signal properties.
+- [ ] Validate parameter handling and edge cases.
+- [ ] Document public APIs and usage examples.
+
+### Out of Scope
+
+- Stochastic signal generation.
+- Frequency sweeps.
+- Multitone signal generation.
+- Synthetic transient generation.
+- Audio file I/O.
+- Custom audio signal containers.
+- Spectral analysis and signal measurements.
 
 ## M002 — Fundamental Signal Measurements
 
