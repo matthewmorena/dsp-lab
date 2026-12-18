@@ -1,7 +1,13 @@
 import numpy as np
 import pytest
 
-from dsp_lab.signals import _resolve_num_samples, sine, time_axis
+from dsp_lab.signals import (
+    _resolve_num_samples,
+    impulse,
+    silence,
+    sine,
+    time_axis,
+)
 
 
 @pytest.mark.parametrize(
@@ -579,3 +585,273 @@ def test_sine_rejects_missing_length():
             frequency=1000.0,
             sample_rate=48000,
         )
+
+
+@pytest.mark.parametrize(
+    ("sample_rate", "duration", "expected_count"),
+    [
+        (44100, 1.0, 44100),
+        (48000, 0.1, 4800),
+        (96000, 0.5, 48000),
+        (48000, 0.12345, 5926),
+    ],
+)
+def test_silence_shape_and_dtype(
+    sample_rate,
+    duration,
+    expected_count,
+):
+    result = silence(
+        sample_rate=sample_rate,
+        duration=duration,
+    )
+
+    assert result.shape == (expected_count,)
+    assert result.dtype == np.float64
+
+
+@pytest.mark.parametrize("num_samples", [1, 8, 4096])
+def test_silence_contains_only_zeros(num_samples):
+    result = silence(
+        sample_rate=48000,
+        num_samples=num_samples,
+    )
+
+    np.testing.assert_array_equal(
+        result,
+        np.zeros(num_samples, dtype=np.float64),
+    )
+
+
+def test_silence_returns_independent_arrays():
+    first = silence(sample_rate=48000, num_samples=8)
+    second = silence(sample_rate=48000, num_samples=8)
+
+    first[0] = 1.0
+
+    assert second[0] == 0.0
+
+
+def test_silence_rejects_invalid_sample_rate():
+    with pytest.raises(ValueError, match="sample_rate"):
+        silence(
+            sample_rate=0,
+            num_samples=128,
+        )
+
+
+def test_silence_rejects_missing_length():
+    with pytest.raises(ValueError, match="exactly one"):
+        silence(sample_rate=48000)
+
+
+def test_impulse_default_values():
+    result = impulse(
+        sample_rate=48000,
+        num_samples=5,
+    )
+
+    expected = np.array([1.0, 0.0, 0.0, 0.0, 0.0])
+
+    np.testing.assert_array_equal(result, expected)
+
+    assert result.dtype == np.float64
+
+
+@pytest.mark.parametrize("sample_index", [0, 1, 4, 7])
+def test_impulse_position(sample_index):
+    result = impulse(
+        sample_rate=48000,
+        num_samples=8,
+        sample_index=sample_index,
+    )
+
+    assert result[sample_index] == 1.0
+    assert np.count_nonzero(result) == 1
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    [-2.0, -0.5, 0.0, 0.5, 1.0, 2.0],
+)
+def test_impulse_amplitude_scaling(amplitude):
+    result = impulse(
+        sample_rate=48000,
+        num_samples=5,
+        sample_index=2,
+        amplitude=amplitude,
+    )
+
+    expected = np.array(
+        [
+            0.0,
+            0.0,
+            amplitude,
+            0.0,
+            0.0,
+        ]
+    )
+
+    np.testing.assert_array_equal(result, expected)
+
+
+def test_impulse_accepts_duration():
+    result = impulse(
+        sample_rate=48000,
+        duration=0.12345,
+        sample_index=100,
+    )
+
+    assert result.shape == (5926,)
+    assert result.dtype == np.float64
+    assert result[100] == 1.0
+    assert np.count_nonzero(result) == 1
+
+
+def test_impulse_single_sample():
+    result = impulse(
+        sample_rate=48000,
+        num_samples=1,
+    )
+
+    np.testing.assert_array_equal(
+        result,
+        np.array([1.0]),
+    )
+
+
+def test_impulse_accepts_numpy_scalars():
+    result = impulse(
+        sample_rate=np.int64(48000),
+        num_samples=np.int64(4),
+        sample_index=np.int64(2),
+        amplitude=np.float32(-0.5),
+    )
+
+    np.testing.assert_array_equal(
+        result,
+        np.array([0.0, 0.0, -0.5, 0.0]),
+    )
+
+
+@pytest.mark.parametrize("num_samples", [1, 16, 128, 4096])
+@pytest.mark.parametrize("amplitude", [-2.0, 0.5, 1.0])
+def test_impulse_analytical_properties(num_samples, amplitude):
+    result = impulse(
+        sample_rate=48000,
+        num_samples=num_samples,
+        amplitude=amplitude,
+    )
+
+    energy = np.sum(result**2)
+    rms = np.sqrt(np.mean(result**2))
+    peak = np.max(np.abs(result))
+
+    assert energy == pytest.approx(amplitude**2)
+
+    assert rms == pytest.approx(
+        abs(amplitude) / np.sqrt(num_samples),
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+    assert peak == abs(amplitude)
+
+
+def test_impulse_convolution_identity():
+    signal = np.array([0.5, -0.25, 1.0, -0.75])
+
+    delta = impulse(
+        sample_rate=48000,
+        num_samples=1,
+    )
+
+    result = np.convolve(signal, delta, mode="full")
+
+    np.testing.assert_array_equal(result, signal)
+
+
+def test_shifted_impulse_delays_signal():
+    signal = np.array([0.5, -0.25, 1.0])
+
+    delta = impulse(
+        sample_rate=48000,
+        num_samples=3,
+        sample_index=2,
+    )
+
+    result = np.convolve(signal, delta, mode="full")
+
+    expected = np.array(
+        [
+            0.0,
+            0.0,
+            0.5,
+            -0.25,
+            1.0,
+        ]
+    )
+
+    np.testing.assert_array_equal(result, expected)
+
+
+@pytest.mark.parametrize("sample_index", [-1, 8, 9])
+def test_impulse_rejects_out_of_bounds_index(sample_index):
+    with pytest.raises(ValueError, match="sample_index"):
+        impulse(
+            sample_rate=48000,
+            num_samples=8,
+            sample_index=sample_index,
+        )
+
+
+@pytest.mark.parametrize(
+    "sample_index",
+    [1.5, 2.0, "2", True, False, np.bool_(True)],
+)
+def test_impulse_rejects_invalid_index_type(sample_index):
+    with pytest.raises(TypeError, match="sample_index"):
+        impulse(
+            sample_rate=48000,
+            num_samples=8,
+            sample_index=sample_index,
+        )
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    [float("nan"), float("inf"), float("-inf")],
+)
+def test_impulse_rejects_nonfinite_amplitude(amplitude):
+    with pytest.raises(ValueError, match="amplitude"):
+        impulse(
+            sample_rate=48000,
+            num_samples=8,
+            amplitude=amplitude,
+        )
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    ["1.0", True, np.bool_(True), 1j],
+)
+def test_impulse_rejects_invalid_amplitude_type(amplitude):
+    with pytest.raises(TypeError, match="amplitude"):
+        impulse(
+            sample_rate=48000,
+            num_samples=8,
+            amplitude=amplitude,
+        )
+
+
+def test_impulse_rejects_invalid_sample_rate():
+    with pytest.raises(ValueError, match="sample_rate"):
+        impulse(
+            sample_rate=0,
+            num_samples=128,
+        )
+
+
+def test_impulse_rejects_missing_length():
+    with pytest.raises(ValueError, match="exactly one"):
+        impulse(sample_rate=48000)

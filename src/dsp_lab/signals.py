@@ -174,3 +174,89 @@ def sine(
     )
 
     return amplitude * np.sin(2.0 * np.pi * frequency * t + phase)
+
+
+def silence(
+    *,
+    sample_rate: int,
+    duration: float | None = None,
+    num_samples: int | None = None,
+) -> NDArray[np.float64]:
+    """Generate a zero-valued discrete-time signal.
+
+    Exactly one of duration or num_samples must be provided.
+
+    Parameters
+    ----------
+    sample_rate : int
+        Sampling frequency in Hz.
+    duration : float, optional
+        Requested duration in seconds.
+    num_samples : int, optional
+        Explicit number of samples.
+
+    Returns
+    -------
+    NDArray[np.float64]
+        One-dimensional zero-valued signal.
+    """
+    count = _resolve_num_samples(
+        sample_rate=sample_rate,
+        duration=duration,
+        num_samples=num_samples,
+    )
+
+    return np.zeros(count, dtype=np.float64)
+
+
+def impulse(
+    *,
+    sample_rate: int,
+    duration: float | None = None,
+    num_samples: int | None = None,
+    sample_index: int = 0,
+    amplitude: float = 1.0,
+) -> NDArray[np.float64]:
+    """Generate a scaled discrete-time impulse.
+
+    Exactly one of duration or num_samples must be provided.
+
+    Parameters
+    ----------
+    sample_rate : int
+        Sampling frequency in Hz.
+    duration : float, optional
+        Requested duration in seconds.
+    num_samples : int, optional
+        Explicit number of samples.
+    sample_index : int, default=0
+        Zero-based position of the impulse.
+    amplitude : float, default=1.0
+        Signed amplitude of the impulse.
+
+    Returns
+    -------
+    NDArray[np.float64]
+        One-dimensional signal containing a single impulse.
+        All other samples are zero.
+    """
+    count = _resolve_num_samples(
+        sample_rate=sample_rate,
+        duration=duration,
+        num_samples=num_samples,
+    )
+
+    if isinstance(sample_index, (bool, np.bool_)) or not isinstance(sample_index, Integral):
+        raise TypeError("sample_index must be an integer")
+
+    sample_index = int(sample_index)
+
+    if not 0 <= sample_index < count:
+        raise ValueError("sample_index must be within the signal bounds")
+
+    amplitude = _validate_finite_real(amplitude, name="amplitude")
+
+    result = np.zeros(count, dtype=np.float64)
+    result[sample_index] = amplitude
+
+    return result
