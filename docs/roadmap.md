@@ -18,7 +18,7 @@ The roadmap describes the planned development of DSP Lab. Milestone scope and or
 
 ## M001 — Signal Generation
 
-**Status:** In progress
+**Status:** Completed
 
 Establish foundational signal representation conventions
 and deterministic signal generation utilities.
@@ -26,15 +26,15 @@ and deterministic signal generation utilities.
 ### Scope
 
 - [x] Define and document foundational signal conventions.
-- [ ] Add NumPy as a runtime dependency.
-- [ ] Implement shared sample count resolution.
-- [ ] Implement discrete-time axis generation.
-- [ ] Implement sinusoidal signal generation.
-- [ ] Implement silence generation.
-- [ ] Implement impulse generation.
-- [ ] Validate analytical signal properties.
-- [ ] Validate parameter handling and edge cases.
-- [ ] Document public APIs and usage examples.
+- [x] Add NumPy as a runtime dependency.
+- [x] Implement shared sample count resolution.
+- [x] Implement discrete-time axis generation.
+- [x] Implement sinusoidal signal generation.
+- [x] Implement silence generation.
+- [x] Implement impulse generation.
+- [x] Validate analytical signal properties.
+- [x] Validate parameter handling and edge cases.
+- [x] Document public APIs and usage examples.
 
 ### Out of Scope
 

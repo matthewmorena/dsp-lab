@@ -32,9 +32,7 @@ def _resolve_num_samples(
     Duration-based lengths are rounded to the nearest sample
     using Python's ties-to-even rounding convention.
     """
-    if isinstance(sample_rate, (bool, np.bool_)) or not isinstance(
-        sample_rate, Integral
-    ):
+    if isinstance(sample_rate, (bool, np.bool_)) or not isinstance(sample_rate, Integral):
         raise TypeError("sample_rate must be an integer")
 
     if sample_rate <= 0:
@@ -44,9 +42,7 @@ def _resolve_num_samples(
         raise ValueError("exactly one of duration or num_samples must be provided")
 
     if num_samples is not None:
-        if isinstance(num_samples, (bool, np.bool_)) or not isinstance(
-            num_samples, Integral
-        ):
+        if isinstance(num_samples, (bool, np.bool_)) or not isinstance(num_samples, Integral):
             raise TypeError("num_samples must be an integer")
 
         if num_samples <= 0:
@@ -100,6 +96,12 @@ def time_axis(
     -------
     NDArray[np.float64]
         One-dimensional array of sample timestamps in seconds.
+
+    Notes
+    -----
+    For a resolved sample count N, the represented time
+    interval is [0, N / sample_rate). The final endpoint
+    is excluded.
     """
     count = _resolve_num_samples(
         sample_rate=sample_rate,
@@ -148,8 +150,8 @@ def sine(
 
     Notes
     -----
-    The maximum sampled amplitude may be smaller than the
-    specified amplitude due to discrete-time sampling.
+    The maximum absolute sampled amplitude may be smaller
+    than the specified amplitude due to discrete-time sampling.
     """
     count = _resolve_num_samples(
         sample_rate=sample_rate,
@@ -200,6 +202,11 @@ def silence(
     -------
     NDArray[np.float64]
         One-dimensional zero-valued signal.
+
+    Notes
+    -----
+    The sample rate is required even when an explicit sample
+    count is provided, for consistency with other generators.
     """
     count = _resolve_num_samples(
         sample_rate=sample_rate,
@@ -231,8 +238,9 @@ def impulse(
     num_samples : int, optional
         Explicit number of samples.
     sample_index : int, default=0
-        Zero-based position of the impulse. Must be in the
-        interval [0, num_samples).
+        Zero-based position of the impulse. Must be less than
+        the resolved sample count and greater than or equal
+        to zero.
     amplitude : float, default=1.0
         Signed amplitude of the impulse.
 

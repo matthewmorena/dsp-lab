@@ -4,6 +4,10 @@ This document defines the foundational signal representation and numerical conve
 
 DSP Lab is an offline audio DSP experimentation, analysis, and validation library. Its conventions prioritize numerical accuracy, reproducibility, composability, and interoperability with NumPy and other scientific computing libraries.
 
+The library targets practical audio DSP parameter ranges. Finite parameter values do not guarantee numerical accuracy or representability at extreme magnitudes.
+
+Floating-point precision, intermediate arithmetic, and platform allocation limits may constrain otherwise valid mathematical inputs.
+
 ## 1. Signal Representation
 
 Audio signals are represented by NumPy `ndarray` objects containing real-valued floating-point samples. Core DSP functions do not require a custom signal container or embedded metadata.
@@ -47,6 +51,10 @@ amplitude_magnitude = 10 ** (level_db / 20)
 Zero magnitude corresponds to negative infinity in decibels. Measurement functions must not introduce an arbitrary finite floor; visualization functions may apply a documented display floor.
 
 RMS levels use the same amplitude reference of `1.0`, without a sine-wave calibration offset. For a unit-amplitude sine sampled over complete cycles under suitable sampling conditions, the analytical RMS is `1 / sqrt(2)` and the RMS level is approximately `-3.0103 dBFS`.
+
+Sinusoidal amplitude parameters represent nonnegative peak magnitudes. Polarity inversion can be expressed through a phase shift of pi radians.
+
+Impulse amplitude parameters represent signed sample values and may be positive, negative, or zero.
 
 ## 4. Sample Rate and Units
 
@@ -147,6 +155,10 @@ The handling of empty analysis buffers, zero-energy ratios, and other measuremen
 Tests should use analytically predictable signals wherever possible. Floating-point calculations should generally be compared using explicit numerical tolerances rather than exact equality. Exact comparisons remain appropriate for discrete properties such as shape, sample count, dtype, and exact values where guaranteed by the operation.
 
 Tolerances should reflect the algorithm, input scale, and numerical precision rather than relying on a single global threshold. Cross-language comparisons must account for differences in floating-point precision and numerical implementations.
+
+The library targets practical audio DSP parameter ranges. Finite parameter values do not guarantee numerical accuracy or representability at extreme magnitudes.
+
+Floating-point precision, intermediate arithmetic, and platform allocation limits may constrain otherwise valid mathematical inputs.
 
 ## 11. Scope and Evolution
 
