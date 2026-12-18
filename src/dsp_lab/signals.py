@@ -58,6 +58,19 @@ def _resolve_num_samples(
     return resolved_num_samples
 
 
+def _validate_finite_real(value: Real, *, name: str) -> float:
+    """Validate and convert a finite real-valued parameter."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a real number")
+
+    result = float(value)
+
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be finite")
+
+    return result
+
+
 def time_axis(
     *,
     sample_rate: int,
@@ -94,3 +107,70 @@ def time_axis(
     )
 
     return np.arange(count, dtype=np.float64) / int(sample_rate)
+
+
+def sine(
+    frequency: float,
+    *,
+    sample_rate: int,
+    duration: float | None = None,
+    num_samples: int | None = None,
+    amplitude: float = 1.0,
+    phase: float = 0.0,
+) -> NDArray[np.float64]:
+    """Generate a discrete-time sinusoidal signal.
+
+    Exactly one of duration or num_samples must be provided.
+    The frequency must be strictly between zero and the
+    Nyquist frequency.
+
+    Parameters
+    ----------
+    frequency : float
+        Sinusoidal frequency in Hz.
+    sample_rate : int
+        Sampling frequency in Hz.
+    duration : float, optional
+        Requested duration in seconds.
+    num_samples : int, optional
+        Explicit number of samples.
+    amplitude : float, default=1.0
+        Nonnegative theoretical peak amplitude. Values above
+        nominal digital full scale are permitted.
+    phase : float, default=0.0
+        Initial phase in radians.
+
+    Returns
+    -------
+    NDArray[np.float64]
+        One-dimensional sinusoidal signal.
+
+    Notes
+    -----
+    The maximum sampled amplitude may be smaller than the
+    specified amplitude due to discrete-time sampling.
+    """
+    count = _resolve_num_samples(
+        sample_rate=sample_rate,
+        duration=duration,
+        num_samples=num_samples,
+    )
+
+    frequency = _validate_finite_real(frequency, name="frequency")
+    amplitude = _validate_finite_real(amplitude, name="amplitude")
+    phase = _validate_finite_real(phase, name="phase")
+
+    nyquist = int(sample_rate) / 2.0
+
+    if not 0.0 < frequency < nyquist:
+        raise ValueError("frequency must be strictly between zero and the Nyquist frequency")
+
+    if amplitude < 0.0:
+        raise ValueError("amplitude must be nonnegative")
+
+    t = time_axis(
+        sample_rate=sample_rate,
+        num_samples=count,
+    )
+
+    return amplitude * np.sin(2.0 * np.pi * frequency * t + phase)

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from dsp_lab.signals import _resolve_num_samples, time_axis
+from dsp_lab.signals import _resolve_num_samples, sine, time_axis
 
 
 @pytest.mark.parametrize(
@@ -283,3 +283,299 @@ def test_time_axis_rejects_invalid_sample_rate():
 def test_time_axis_rejects_missing_length():
     with pytest.raises(ValueError, match="exactly one"):
         time_axis(sample_rate=48000)
+
+
+def test_sine_matches_known_samples():
+    result = sine(
+        frequency=1.0,
+        sample_rate=4,
+        duration=1.0,
+    )
+
+    expected = np.array([0.0, 1.0, 0.0, -1.0])
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=0.0,
+        atol=1e-15,
+    )
+
+
+@pytest.mark.parametrize(
+    ("sample_rate", "duration", "expected_count"),
+    [
+        (44100, 1.0, 44100),
+        (48000, 0.1, 4800),
+        (96000, 0.5, 48000),
+        (48000, 0.12345, 5926),
+    ],
+)
+def test_sine_shape_and_dtype(
+    sample_rate,
+    duration,
+    expected_count,
+):
+    result = sine(
+        frequency=1000.0,
+        sample_rate=sample_rate,
+        duration=duration,
+    )
+
+    assert result.shape == (expected_count,)
+    assert result.dtype == np.float64
+
+
+def test_sine_accepts_explicit_sample_count():
+    result = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        num_samples=4096,
+    )
+
+    assert result.shape == (4096,)
+
+
+@pytest.mark.parametrize(
+    ("phase", "expected"),
+    [
+        (0.0, 0.0),
+        (np.pi / 2, 0.5),
+        (np.pi, 0.0),
+        (-np.pi / 2, -0.5),
+        (5 * np.pi / 2, 0.5),
+    ],
+)
+def test_sine_initial_phase(phase, expected):
+    result = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        num_samples=128,
+        amplitude=0.5,
+        phase=phase,
+    )
+
+    assert result[0] == pytest.approx(
+        expected,
+        rel=0.0,
+        abs=1e-15,
+    )
+
+
+@pytest.mark.parametrize("amplitude", [0.0, 0.1, 0.5, 1.0, 2.0, 4.0])
+def test_sine_amplitude_scaling(amplitude):
+    result = sine(
+        frequency=1.0,
+        sample_rate=4,
+        duration=1.0,
+        amplitude=amplitude,
+    )
+
+    expected = np.array(
+        [
+            0.0,
+            amplitude,
+            0.0,
+            -amplitude,
+        ]
+    )
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=0.0,
+        atol=1e-14,
+    )
+
+
+def test_sine_sample_peak_can_be_below_theoretical_peak():
+    result = sine(
+        frequency=1.0,
+        sample_rate=6,
+        duration=1.0,
+        amplitude=1.0,
+    )
+
+    peak = np.max(np.abs(result))
+
+    assert peak == pytest.approx(
+        np.sqrt(3.0) / 2.0,
+        rel=0.0,
+        abs=1e-15,
+    )
+    assert peak < 1.0
+
+
+def test_sine_periodicity():
+    samples_per_period = 48
+
+    result = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        num_samples=480,
+    )
+
+    np.testing.assert_allclose(
+        result[:-samples_per_period],
+        result[samples_per_period:],
+        rtol=0.0,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("amplitude", [0.1, 0.5, 1.0, 2.0])
+def test_sine_analytical_rms(amplitude):
+    result = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        duration=1.0,
+        amplitude=amplitude,
+    )
+
+    measured_rms = np.sqrt(np.mean(result**2))
+    expected_rms = amplitude / np.sqrt(2.0)
+
+    assert measured_rms == pytest.approx(
+        expected_rms,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+def test_sine_has_zero_mean_over_complete_cycles():
+    result = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        duration=1.0,
+    )
+
+    assert np.mean(result) == pytest.approx(
+        0.0,
+        rel=0.0,
+        abs=1e-12,
+    )
+
+
+def test_sine_is_deterministic():
+    parameters = {
+        "frequency": 440.0,
+        "sample_rate": 48000,
+        "duration": 0.1,
+        "amplitude": 0.5,
+        "phase": 0.3,
+    }
+
+    first = sine(**parameters)
+    second = sine(**parameters)
+
+    np.testing.assert_array_equal(first, second)
+
+
+def test_sine_accepts_numpy_scalars():
+    result = sine(
+        frequency=np.float64(1.0),
+        sample_rate=np.int64(4),
+        num_samples=np.int64(4),
+        amplitude=np.float32(0.5),
+        phase=np.float64(0.0),
+    )
+
+    np.testing.assert_allclose(
+        result,
+        np.array([0.0, 0.5, 0.0, -0.5]),
+        rtol=0.0,
+        atol=1e-15,
+    )
+
+
+@pytest.mark.parametrize(
+    "frequency",
+    [
+        0.0,
+        -1000.0,
+        24000.0,
+        24001.0,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    ],
+)
+def test_sine_rejects_invalid_frequency(frequency):
+    with pytest.raises(ValueError, match="frequency"):
+        sine(
+            frequency=frequency,
+            sample_rate=48000,
+            num_samples=128,
+        )
+
+
+def test_sine_accepts_frequency_below_nyquist():
+    result = sine(
+        frequency=23999.0,
+        sample_rate=48000,
+        num_samples=128,
+    )
+
+    assert np.all(np.isfinite(result))
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    [-1.0, float("nan"), float("inf"), float("-inf")],
+)
+def test_sine_rejects_invalid_amplitude(amplitude):
+    with pytest.raises(ValueError, match="amplitude"):
+        sine(
+            frequency=1000.0,
+            sample_rate=48000,
+            num_samples=128,
+            amplitude=amplitude,
+        )
+
+
+@pytest.mark.parametrize(
+    "phase",
+    [float("nan"), float("inf"), float("-inf")],
+)
+def test_sine_rejects_invalid_phase(phase):
+    with pytest.raises(ValueError, match="phase"):
+        sine(
+            frequency=1000.0,
+            sample_rate=48000,
+            num_samples=128,
+            phase=phase,
+        )
+
+
+@pytest.mark.parametrize("parameter", ["frequency", "amplitude", "phase"])
+@pytest.mark.parametrize(
+    "value",
+    ["1.0", True, np.bool_(True), 1j],
+)
+def test_sine_rejects_invalid_parameter_types(parameter, value):
+    parameters = {
+        "frequency": 1000.0,
+        "sample_rate": 48000,
+        "num_samples": 128,
+    }
+    parameters[parameter] = value
+
+    with pytest.raises(TypeError, match=parameter):
+        sine(**parameters)
+
+
+def test_sine_rejects_invalid_sample_rate():
+    with pytest.raises(ValueError, match="sample_rate"):
+        sine(
+            frequency=1000.0,
+            sample_rate=0,
+            num_samples=128,
+        )
+
+
+def test_sine_rejects_missing_length():
+    with pytest.raises(ValueError, match="exactly one"):
+        sine(
+            frequency=1000.0,
+            sample_rate=48000,
+        )
