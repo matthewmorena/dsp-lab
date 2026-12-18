@@ -21,6 +21,47 @@ The project is intended to support the development of audio software, including 
 
 DSP Lab is currently in early development. Its public API and architecture are subject to change.
 
+## Current Capabilities
+
+DSP Lab currently provides deterministic signal generation utilities:
+
+- Discrete-time sample coordinates.
+- Sinusoidal signals with configurable frequency,
+  amplitude, and phase.
+- Zero-valued signals.
+- Discrete impulses with configurable position and
+  signed amplitude.
+
+All generators follow the library's shared signal representation and numerical conventions.
+
+## Quick Start
+
+```python
+import numpy as np
+
+from dsp_lab.signals import sine, time_axis
+
+sample_rate = 48000
+duration = 0.1
+
+t = time_axis(
+    sample_rate=sample_rate,
+    duration=duration,
+)
+
+x = sine(
+    frequency=1000.0,
+    sample_rate=sample_rate,
+    duration=duration,
+    amplitude=0.5,
+)
+
+# Example nonlinear processing using NumPy
+y = np.tanh(3.0 * x)
+```
+
+See the [Signal Generation API](docs/api/signals.md) for parameter definitions, conventions, and additional examples.
+
 ## Development Setup
 
 Requires Python 3.12 or newer.
@@ -54,3 +95,5 @@ python -m build
 
 - [Design](docs/design.md) — Architecture and engineering principles.
 - [Roadmap](docs/roadmap.md) — Planned development milestones.
+- [Signal Conventions](docs/signal_conventions.md) — Foundational signal representation and numerical conventions.
+- [Signal Generation API](docs/api/signals.md) — Public signal generation functions and usage examples.
