@@ -115,7 +115,10 @@ def test_resolve_num_samples_rejects_nonpositive_count(num_samples):
         )
 
 
-@pytest.mark.parametrize("num_samples", [1.5, 4096.0, "4096", True])
+@pytest.mark.parametrize(
+    "num_samples",
+    [1.5, 4096.0, "4096", True, False, np.bool_(True)],
+)
 def test_resolve_num_samples_rejects_invalid_count_type(num_samples):
     with pytest.raises(TypeError, match="num_samples"):
         _resolve_num_samples(
@@ -136,7 +139,10 @@ def test_resolve_num_samples_rejects_invalid_duration(duration):
         )
 
 
-@pytest.mark.parametrize("duration", ["1.0", True, 1j])
+@pytest.mark.parametrize(
+    "duration",
+    ["1.0", True, False, np.bool_(True), 1j],
+)
 def test_resolve_num_samples_rejects_invalid_duration_type(duration):
     with pytest.raises(TypeError, match="duration"):
         _resolve_num_samples(
@@ -158,6 +164,14 @@ def test_resolve_num_samples_rejects_nonfinite_product():
         _resolve_num_samples(
             sample_rate=48000,
             duration=1e308,
+        )
+
+
+def test_resolve_num_samples_rejects_half_sample_duration():
+    with pytest.raises(ValueError, match="at least one sample"):
+        _resolve_num_samples(
+            sample_rate=8,
+            duration=0.0625,
         )
 
 
@@ -340,6 +354,26 @@ def test_sine_accepts_explicit_sample_count():
     )
 
     assert result.shape == (4096,)
+
+
+def test_sine_single_sample():
+    result = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        num_samples=1,
+        amplitude=0.5,
+        phase=np.pi / 2,
+    )
+
+    assert result.shape == (1,)
+    assert result.dtype == np.float64
+
+    np.testing.assert_allclose(
+        result,
+        np.array([0.5]),
+        rtol=0.0,
+        atol=1e-15,
+    )
 
 
 @pytest.mark.parametrize(

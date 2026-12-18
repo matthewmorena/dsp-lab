@@ -7,6 +7,19 @@ import numpy as np
 from numpy.typing import NDArray
 
 
+def _validate_finite_real(value: Real, *, name: str) -> float:
+    """Validate and convert a finite real-valued parameter."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        raise TypeError(f"{name} must be a real number")
+
+    result = float(value)
+
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be finite")
+
+    return result
+
+
 def _resolve_num_samples(
     *,
     sample_rate: int,
@@ -19,7 +32,9 @@ def _resolve_num_samples(
     Duration-based lengths are rounded to the nearest sample
     using Python's ties-to-even rounding convention.
     """
-    if isinstance(sample_rate, bool) or not isinstance(sample_rate, Integral):
+    if isinstance(sample_rate, (bool, np.bool_)) or not isinstance(
+        sample_rate, Integral
+    ):
         raise TypeError("sample_rate must be an integer")
 
     if sample_rate <= 0:
@@ -29,7 +44,9 @@ def _resolve_num_samples(
         raise ValueError("exactly one of duration or num_samples must be provided")
 
     if num_samples is not None:
-        if isinstance(num_samples, bool) or not isinstance(num_samples, Integral):
+        if isinstance(num_samples, (bool, np.bool_)) or not isinstance(
+            num_samples, Integral
+        ):
             raise TypeError("num_samples must be an integer")
 
         if num_samples <= 0:
@@ -37,13 +54,10 @@ def _resolve_num_samples(
 
         return int(num_samples)
 
-    if isinstance(duration, bool) or not isinstance(duration, Real):
-        raise TypeError("duration must be a real number")
+    duration = _validate_finite_real(duration, name="duration")
 
-    duration = float(duration)
-
-    if not math.isfinite(duration) or duration <= 0:
-        raise ValueError("duration must be finite and positive")
+    if duration <= 0.0:
+        raise ValueError("duration must be positive")
 
     sample_count = duration * int(sample_rate)
 
@@ -56,19 +70,6 @@ def _resolve_num_samples(
         raise ValueError("duration must resolve to at least one sample")
 
     return resolved_num_samples
-
-
-def _validate_finite_real(value: Real, *, name: str) -> float:
-    """Validate and convert a finite real-valued parameter."""
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
-        raise TypeError(f"{name} must be a real number")
-
-    result = float(value)
-
-    if not math.isfinite(result):
-        raise ValueError(f"{name} must be finite")
-
-    return result
 
 
 def time_axis(
@@ -230,15 +231,24 @@ def impulse(
     num_samples : int, optional
         Explicit number of samples.
     sample_index : int, default=0
-        Zero-based position of the impulse.
+        Zero-based position of the impulse. Must be in the
+        interval [0, num_samples).
     amplitude : float, default=1.0
         Signed amplitude of the impulse.
 
     Returns
     -------
     NDArray[np.float64]
-        One-dimensional signal containing a single impulse.
-        All other samples are zero.
+        One-dimensional signal with the specified amplitude
+        at sample_index and zero at every other sample.
+
+    Raises
+    ------
+    TypeError
+        If a parameter has an unsupported type.
+    ValueError
+        If the sample rate, signal length, sample index,
+        or amplitude is invalid.
     """
     count = _resolve_num_samples(
         sample_rate=sample_rate,
