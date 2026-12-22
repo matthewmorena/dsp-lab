@@ -48,9 +48,51 @@ and deterministic signal generation utilities.
 
 ## M002 — Fundamental Signal Measurements
 
-**Status:** Planned
+**Status:** In progress
 
-Implement foundational measurements including sample peak, RMS, decibel conversion, and crest factor.
+Establish foundational time-domain signal measurements
+and amplitude level conversions for controlled audio DSP
+experimentation and numerical validation.
+
+### Scope
+
+- [X] Define and document measurement conventions.
+- [X] Establish multichannel measurement and return-shape conventions.
+- [ ] Implement signal array validation.
+- [ ] Implement amplitude-to-decibel conversion.
+- [ ] Implement decibel-to-amplitude conversion.
+- [ ] Implement sample peak amplitude measurement.
+- [ ] Implement DC offset measurement.
+- [ ] Implement discrete-time signal energy measurement.
+- [ ] Implement mean square measurement.
+- [ ] Implement RMS amplitude measurement.
+- [ ] Implement crest factor measurement.
+- [ ] Validate analytical measurement properties.
+- [ ] Validate multichannel behavior and input handling.
+- [ ] Validate numerical precision and edge cases.
+- [ ] Demonstrate measurements in a controlled signal processing comparison.
+- [ ] Document public APIs and usage examples.
+
+### Acceptance Criteria
+
+- Measurements follow documented mathematical definitions and signal conventions.
+- Mono and multichannel inputs are handled consistently.
+- Supported floating-point inputs are measured with appropriate numerical precision.
+- Invalid inputs and undefined measurements have explicitly documented behavior.
+- Measurement functions do not mutate input arrays.
+- Analytical reference signals produce expected results within justified numerical tolerances.
+- Automated tests, linting, formatting, package builds, and CI checks pass.
+
+### Out of Scope
+
+- FFT and spectral analysis.
+- Harmonic distortion measurements.
+- True peak estimation.
+- Perceptual loudness and LUFS measurements.
+- Windowed and time-varying measurements.
+- Signal normalization and gain matching utilities.
+- Visualization and plotting.
+- Audio file I/O.
 
 ## M003 — Spectral and Harmonic Analysis
 

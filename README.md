@@ -97,3 +97,4 @@ python -m build
 - [Roadmap](docs/roadmap.md) — Planned development milestones.
 - [Signal Conventions](docs/signal_conventions.md) — Foundational signal representation and numerical conventions.
 - [Signal Generation API](docs/api/signals.md) — Public signal generation functions and usage examples.
+- [Measurement Conventions](docs/measurement_conventions.md) — Mathematical definitions and numerical conventions for signal measurements.

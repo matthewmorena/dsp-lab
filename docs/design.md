@@ -50,13 +50,16 @@ Planned areas of responsibility include:
 
 ## Foundational Signal Conventions
 
-DSP Lab uses a functional, array-oriented approach to
-audio signal representation and numerical computation.
+DSP Lab uses a functional, array-oriented approach to audio signal representation and numerical computation.
 
-The foundational conventions governing signal layout,
-numerical precision, amplitude representation, sample
-rates, discrete-time indexing, validation, and mutability
-are defined in [Signal Conventions](signal_conventions.md).
+The foundational conventions governing signal layout, numerical precision, amplitude representation, sample rates, discrete-time indexing, validation, and mutability are defined in [Signal Conventions](signal_conventions.md).
 
-These conventions serve as the shared contract for all
-signal generation, processing, and analysis modules.
+These conventions serve as the shared contract for all signal generation, processing, and analysis modules.
+
+## Foundational Measurement Conventions
+
+DSP Lab provides mathematically defined, channel-independent signal measurements for offline audio DSP experimentation and numerical validation.
+
+The conventions governing measurement definitions, channel behavior, return types, amplitude level conversions, numerical stability, and undefined measurement results are defined in [Measurement Conventions](measurement_conventions.md).
+
+These conventions supplement the foundational signal representation contract and serve as the basis for subsequent measurement and analysis modules.
