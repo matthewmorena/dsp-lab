@@ -1,7 +1,11 @@
 import numpy as np
 import pytest
 
-from dsp_lab.metrics import _validate_signal
+from dsp_lab.metrics import (
+    _validate_signal,
+    amplitude_to_db,
+    db_to_amplitude,
+)
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -205,3 +209,364 @@ def test_validate_signal_rejects_invalid_channel():
 
     with pytest.raises(ValueError, match="finite"):
         _validate_signal(signal)
+
+
+@pytest.mark.parametrize(
+    ("amplitude", "expected"),
+    [
+        (0.01, -40.0),
+        (0.1, -20.0),
+        (0.5, -6.020599913279624),
+        (1.0, 0.0),
+        (2.0, 6.020599913279624),
+        (10.0, 20.0),
+        (-0.5, -6.020599913279624),
+        (-1.0, 0.0),
+        (-2.0, 6.020599913279624),
+    ],
+)
+def test_amplitude_to_db_known_values(amplitude, expected):
+    result = amplitude_to_db(amplitude)
+
+    assert type(result) is float
+    assert result == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    ("level_db", "expected"),
+    [
+        (-40.0, 0.01),
+        (-20.0, 0.1),
+        (-6.020599913279624, 0.5),
+        (0.0, 1.0),
+        (6.020599913279624, 2.0),
+        (20.0, 10.0),
+    ],
+)
+def test_db_to_amplitude_known_values(level_db, expected):
+    result = db_to_amplitude(level_db)
+
+    assert type(result) is float
+    assert result == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+@pytest.mark.parametrize("amplitude", [0.0, -0.0])
+def test_amplitude_to_db_zero_returns_negative_infinity(amplitude):
+    with np.errstate(all="raise"):
+        result = amplitude_to_db(amplitude)
+
+    assert np.isneginf(result)
+
+
+def test_db_to_amplitude_negative_infinity_returns_zero():
+    with np.errstate(all="raise"):
+        result = db_to_amplitude(-np.inf)
+
+    assert result == 0.0
+
+
+def test_amplitude_to_db_array():
+    amplitude = np.array(
+        [
+            [0.1, 1.0],
+            [0.01, 10.0],
+        ]
+    )
+
+    expected = np.array(
+        [
+            [-20.0, 0.0],
+            [-40.0, 20.0],
+        ]
+    )
+
+    result = amplitude_to_db(amplitude)
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+    assert result.shape == amplitude.shape
+    assert result.dtype == np.float64
+
+
+def test_db_to_amplitude_array():
+    level_db = np.array(
+        [
+            [-20.0, 0.0],
+            [-40.0, 20.0],
+        ]
+    )
+
+    expected = np.array(
+        [
+            [0.1, 1.0],
+            [0.01, 10.0],
+        ]
+    )
+
+    result = db_to_amplitude(level_db)
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+    assert result.shape == level_db.shape
+    assert result.dtype == np.float64
+
+
+@pytest.mark.parametrize(
+    "converter",
+    [amplitude_to_db, db_to_amplitude],
+)
+@pytest.mark.parametrize(
+    "shape",
+    [(), (0,), (1,), (8,), (2, 8), (2, 0), (2, 3, 4)],
+)
+@pytest.mark.parametrize(
+    "dtype",
+    [np.int32, np.float32, np.float64],
+)
+def test_conversion_preserves_array_shape(converter, shape, dtype):
+    values = np.ones(shape, dtype=dtype)
+
+    result = converter(values)
+
+    assert isinstance(result, np.ndarray)
+    assert result.shape == shape
+    assert result.dtype == np.float64
+
+
+@pytest.mark.parametrize(
+    "converter",
+    [amplitude_to_db, db_to_amplitude],
+)
+@pytest.mark.parametrize(
+    "value",
+    [
+        1,
+        1.0,
+        np.int32(1),
+        np.int64(1),
+        np.float32(1.0),
+        np.float64(1.0),
+    ],
+)
+def test_conversion_accepts_real_scalars(converter, value):
+    result = converter(value)
+
+    assert type(result) is float
+
+
+def test_amplitude_to_db_handles_mixed_zero_and_nonzero_values():
+    values = np.array([0.0, 0.1, 1.0, -1.0])
+
+    result = amplitude_to_db(values)
+
+    expected = np.array([-np.inf, -20.0, 0.0, 0.0])
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+def test_db_to_amplitude_handles_mixed_finite_and_infinite_values():
+    values = np.array([-np.inf, -20.0, 0.0])
+
+    result = db_to_amplitude(values)
+
+    np.testing.assert_allclose(
+        result,
+        np.array([0.0, 0.1, 1.0]),
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    [
+        -2.0,
+        -0.5,
+        0.0,
+        0.1,
+        0.5,
+        1.0,
+        2.0,
+        1e-200,
+        1e200,
+    ],
+)
+def test_amplitude_conversion_round_trip(amplitude):
+    result = db_to_amplitude(amplitude_to_db(amplitude))
+
+    assert result == pytest.approx(
+        abs(amplitude),
+        rel=1e-12,
+        abs=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    "level_db",
+    [-120.0, -60.0, -6.0, 0.0, 6.0, 20.0, 120.0],
+)
+def test_decibel_conversion_round_trip(level_db):
+    result = amplitude_to_db(db_to_amplitude(level_db))
+
+    assert result == pytest.approx(
+        level_db,
+        rel=1e-12,
+        abs=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        (0.5, 2.0),
+        (0.1, 0.1),
+        (2.0, 4.0),
+        (-0.5, 2.0),
+    ],
+)
+def test_amplitude_to_db_multiplication_property(a, b):
+    actual = amplitude_to_db(a * b)
+
+    expected = amplitude_to_db(a) + amplitude_to_db(b)
+
+    assert actual == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    "converter",
+    [amplitude_to_db, db_to_amplitude],
+)
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "1.0",
+        [1.0, 2.0],
+        True,
+        np.bool_(True),
+        1j,
+        np.array([True]),
+        np.array([1j]),
+        np.array(["1"]),
+        np.array([1.0], dtype=object),
+        np.ma.array([1.0], mask=[True]),
+    ],
+)
+def test_conversion_rejects_invalid_types(converter, value):
+    with pytest.raises(TypeError):
+        converter(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [np.nan, np.inf, -np.inf],
+)
+def test_amplitude_to_db_rejects_nonfinite_values(value):
+    with pytest.raises(ValueError, match="finite"):
+        amplitude_to_db(value)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_db_to_amplitude_rejects_invalid_nonfinite_values(value):
+    with pytest.raises(ValueError, match="finite"):
+        db_to_amplitude(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [np.nan, np.inf, -np.inf],
+)
+def test_amplitude_to_db_rejects_nonfinite_arrays(value):
+    with pytest.raises(ValueError, match="nonfinite"):
+        amplitude_to_db(np.array([0.5, value]))
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_db_to_amplitude_rejects_invalid_nonfinite_arrays(value):
+    with pytest.raises(ValueError, match="nonfinite"):
+        db_to_amplitude(np.array([-20.0, value]))
+
+
+def test_db_to_amplitude_rejects_overflow():
+    with pytest.raises(FloatingPointError):
+        db_to_amplitude(8000.0)
+
+
+def test_db_to_amplitude_rejects_array_overflow():
+    with pytest.raises(FloatingPointError):
+        db_to_amplitude(np.array([0.0, 8000.0]))
+
+
+def test_db_to_amplitude_permits_underflow():
+    with np.errstate(all="raise"):
+        result = db_to_amplitude(-8000.0)
+
+    assert result == 0.0
+
+
+@pytest.mark.parametrize(
+    "converter",
+    [amplitude_to_db, db_to_amplitude],
+)
+def test_conversion_rejects_unrepresentable_integer(converter):
+    with pytest.raises(FloatingPointError, match="float64"):
+        converter(10**400)
+
+
+@pytest.mark.parametrize(
+    "converter",
+    [amplitude_to_db, db_to_amplitude],
+)
+def test_conversion_does_not_mutate_input(converter):
+    values = np.array([0.1, 0.5, 1.0])
+    original = values.copy()
+
+    converter(values)
+
+    np.testing.assert_array_equal(values, original)
+
+
+@pytest.mark.skipif(
+    np.finfo(np.longdouble).max <= np.finfo(np.float64).max,
+    reason="longdouble does not have a wider range than float64",
+)
+@pytest.mark.parametrize(
+    "converter",
+    [amplitude_to_db, db_to_amplitude],
+)
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_conversion_rejects_extended_precision_overflow(
+    converter,
+    sign,
+):
+    value = sign * np.finfo(np.longdouble).max
+
+    with pytest.raises(FloatingPointError, match="float64"):
+        converter(value)

@@ -1,5 +1,8 @@
 """Fundamental time-domain audio signal measurements."""
 
+import math
+from numbers import Real
+
 import numpy as np
 from numpy.typing import NDArray
 
@@ -33,3 +36,131 @@ def _validate_signal(signal: object) -> NDArray[np.float64]:
         raise ValueError("signal must contain only finite samples")
 
     return samples
+
+
+def _validate_conversion_input(
+    value: object,
+    *,
+    allow_negative_infinity: bool = False,
+) -> NDArray[np.float64]:
+    """Validate numeric input for element-wise level conversions."""
+    if isinstance(value, np.ndarray):
+        if isinstance(value, np.ma.MaskedArray):
+            raise TypeError("masked arrays are not supported")
+
+        if value.dtype.kind not in ("i", "u", "f"):
+            raise TypeError("value must have a real numeric dtype")
+
+        array = np.asarray(value)
+
+        valid = np.isfinite(array)
+
+        if allow_negative_infinity:
+            valid = valid | np.isneginf(array)
+
+        if not np.all(valid):
+            raise ValueError("value contains unsupported nonfinite values")
+
+        with np.errstate(over="raise", under="ignore", invalid="raise"):
+            return np.asarray(array, dtype=np.float64)
+
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        raise TypeError("value must be a real number or numeric NumPy array")
+
+    try:
+        scalar = float(value)
+    except OverflowError as exc:
+        raise FloatingPointError("value exceeds float64 range") from exc
+
+    if math.isinf(scalar) and value != scalar:
+        raise FloatingPointError("value exceeds float64 range")
+
+    if not math.isfinite(scalar):
+        if not (allow_negative_infinity and scalar == -math.inf):
+            raise ValueError("value must be finite")
+
+    return np.asarray(scalar, dtype=np.float64)
+
+
+def amplitude_to_db(
+    amplitude: Real | NDArray,
+) -> float | NDArray[np.float64]:
+    """Convert linear amplitude magnitude to decibels.
+
+    The conversion uses a unity amplitude reference.
+    Zero amplitude maps to negative infinity.
+
+    Parameters
+    ----------
+    amplitude : real number or ndarray
+        Finite linear amplitude values. Negative amplitudes
+        are converted using their absolute magnitude.
+
+    Returns
+    -------
+    float or NDArray[np.float64]
+        Amplitude level in decibels. Scalar inputs return
+        Python floats. Array inputs preserve their shape.
+
+    Raises
+    ------
+    TypeError
+        If the input has an unsupported type or dtype.
+    ValueError
+        If the input contains nonfinite values.
+    FloatingPointError
+        If numeric conversion exceeds the float64 range.
+    """
+    values = _validate_conversion_input(amplitude)
+
+    with np.errstate(divide="ignore", invalid="raise", over="raise"):
+        result = 20.0 * np.log10(np.abs(values))
+
+    if isinstance(amplitude, np.ndarray):
+        return np.asarray(result, dtype=np.float64)
+
+    return float(result)
+
+
+def db_to_amplitude(
+    level_db: Real | NDArray,
+) -> float | NDArray[np.float64]:
+    """Convert a decibel level to linear amplitude magnitude.
+
+    The conversion uses a unity amplitude reference.
+    Negative infinity maps to zero amplitude.
+
+    Parameters
+    ----------
+    level_db : real number or ndarray
+        Level in decibels relative to unity. Negative infinity
+        is permitted.
+
+    Returns
+    -------
+    float or NDArray[np.float64]
+        Nonnegative linear amplitude magnitude. Scalar inputs
+        return Python floats. Array inputs preserve their shape.
+
+    Raises
+    ------
+    TypeError
+        If the input has an unsupported type or dtype.
+    ValueError
+        If the input contains NaN or positive infinity.
+    FloatingPointError
+        If numeric conversion or the calculated amplitude
+        exceeds the float64 range.
+    """
+    values = _validate_conversion_input(
+        level_db,
+        allow_negative_infinity=True,
+    )
+
+    with np.errstate(over="raise", under="ignore", invalid="raise"):
+        result = np.power(10.0, values / 20.0)
+
+    if isinstance(level_db, np.ndarray):
+        return np.asarray(result, dtype=np.float64)
+
+    return float(result)
