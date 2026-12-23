@@ -579,6 +579,28 @@ def test_conversion_rejects_extended_precision_overflow(
         converter(value)
 
 
+@pytest.mark.skipif(
+    np.finfo(np.longdouble).max <= np.finfo(np.float64).max,
+    reason="longdouble does not have a wider range than float64",
+)
+@pytest.mark.parametrize(
+    "converter",
+    [amplitude_to_db, db_to_amplitude],
+)
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_conversion_rejects_extended_precision_array_overflow(
+    converter,
+    sign,
+):
+    values = np.array(
+        [sign * np.finfo(np.longdouble).max],
+        dtype=np.longdouble,
+    )
+
+    with pytest.raises(FloatingPointError):
+        converter(values)
+
+
 @pytest.mark.parametrize(
     ("samples", "expected"),
     [
