@@ -41,7 +41,7 @@ Read-only arrays, non-contiguous arrays, and array views are valid inputs. Funct
 
 Unsupported input types and dtypes raise `TypeError`. Invalid dimensionality, empty sample or channel dimensions, and nonfinite sample values raise `ValueError`.
 
-Integer PCM arrays, complex arrays, Python lists, scalar values, and arrays with more than two dimensions are not supported by ordinary audio measurement functions. The separate element-wise decibel conversions have their own input contract.
+Integer PCM arrays, complex arrays, Python lists, scalar values, masked arrays (even if no samples are masked), and arrays with more than two dimensions are not supported by ordinary audio measurement functions. The separate element-wise decibel conversions have their own input contract.
 
 ## 3. Channel Behavior and Return Types
 
@@ -133,7 +133,7 @@ Negative linear amplitudes are valid and are converted using their absolute magn
 Unlike signal measurements, conversions are element-wise operations and do not enforce audio-array dimensionality or channel layout.
 
 - Accept supported real numeric Python or NumPy scalars, excluding booleans.
-- Accept real numeric NumPy arrays with integer or floating-point dtypes, excluding boolean, complex, object, and other nonnumeric dtypes.
+- Accept real numeric NumPy arrays with integer or floating-point dtypes, excluding boolean, complex, object, and other nonnumeric dtypes. Masked arrays are not accepted, even if no elements are masked.
 - Integer values are interpreted as numerical amplitudes or levels, not PCM samples; no implicit PCM normalization is performed.
 - Scalars return Python floats. NumPy arrays return `float64` arrays preserving their shape, including zero-dimensional and empty arrays.
 - Inputs are not mutated.
@@ -153,7 +153,7 @@ crest_db = 20 * log10(crest_linear)
 
 For nonzero signals, crest factor is dimensionless and is at least one in exact arithmetic. Its decibel representation is at least zero in exact arithmetic.
 
-The public `crest_factor()` function supports a keyword-only `unit` parameter with values `"linear"` (default) and `"db"`. Unsupported unit values are rejected.
+The public `crest_factor()` function supports a keyword-only `unit` parameter with values `"linear"` (default) and `"db"`. Unit names are case-sensitive. Non-string unit arguments raise `TypeError`, and unsupported string values raise `ValueError`.
 
 The crest factor of an all-zero signal is mathematically undefined (0/0). Return NaN for silent channels in either representation, without emitting a divide-by-zero warning. A silent channel does not invalidate measurements for other channels.
 

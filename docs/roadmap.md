@@ -4,17 +4,17 @@ The roadmap describes the planned development of DSP Lab. Milestone scope and or
 
 ## M000 — Project Foundation
 
-**Status:** In progress
+**Status:** Completed
 
-- [X] Initialize Git repository.
-- [X] Establish Python package structure.
-- [X] Configure package metadata and build system.
-- [X] Establish virtual environment and editable installation.
-- [X] Configure pytest.
-- [X] Configure linting and formatting.
-- [X] Establish continuous integration.
-- [X] Validate package installation and distribution builds.
-- [X] Establish initial documentation.
+- [x] Initialize Git repository.
+- [x] Establish Python package structure.
+- [x] Configure package metadata and build system.
+- [x] Establish virtual environment and editable installation.
+- [x] Configure pytest.
+- [x] Configure linting and formatting.
+- [x] Establish continuous integration.
+- [x] Validate package installation and distribution builds.
+- [x] Establish initial documentation.
 
 ## M001 — Signal Generation
 
@@ -48,7 +48,7 @@ and deterministic signal generation utilities.
 
 ## M002 — Fundamental Signal Measurements
 
-**Status:** In progress
+**Status:** Completed
 
 Establish foundational time-domain signal measurements
 and amplitude level conversions for controlled audio DSP
@@ -56,22 +56,22 @@ experimentation and numerical validation.
 
 ### Scope
 
-- [X] Define and document measurement conventions.
-- [X] Establish multichannel measurement and return-shape conventions.
-- [ ] Implement signal array validation.
-- [ ] Implement amplitude-to-decibel conversion.
-- [ ] Implement decibel-to-amplitude conversion.
-- [ ] Implement sample peak amplitude measurement.
-- [ ] Implement DC offset measurement.
-- [ ] Implement discrete-time signal energy measurement.
-- [ ] Implement mean square measurement.
-- [ ] Implement RMS amplitude measurement.
-- [ ] Implement crest factor measurement.
-- [ ] Validate analytical measurement properties.
-- [ ] Validate multichannel behavior and input handling.
-- [ ] Validate numerical precision and edge cases.
-- [ ] Demonstrate measurements in a controlled signal processing comparison.
-- [ ] Document public APIs and usage examples.
+- [x] Define and document measurement conventions.
+- [x] Establish multichannel measurement and return-shape conventions.
+- [x] Implement signal array validation.
+- [x] Implement amplitude-to-decibel conversion.
+- [x] Implement decibel-to-amplitude conversion.
+- [x] Implement sample peak amplitude measurement.
+- [x] Implement DC offset measurement.
+- [x] Implement discrete-time signal energy measurement.
+- [x] Implement mean square measurement.
+- [x] Implement RMS amplitude measurement.
+- [x] Implement crest factor measurement.
+- [x] Validate analytical measurement properties.
+- [x] Validate multichannel behavior and input handling.
+- [x] Validate numerical precision and edge cases.
+- [x] Demonstrate measurements in a controlled signal processing comparison.
+- [x] Document public APIs and usage examples.
 
 ### Acceptance Criteria
 

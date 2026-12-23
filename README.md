@@ -23,44 +23,72 @@ DSP Lab is currently in early development. Its public API and architecture are s
 
 ## Current Capabilities
 
-DSP Lab currently provides deterministic signal generation utilities:
+### Signal generation
 
-- Discrete-time sample coordinates.
-- Sinusoidal signals with configurable frequency,
-  amplitude, and phase.
-- Zero-valued signals.
-- Discrete impulses with configurable position and
-  signed amplitude.
+The `dsp_lab.signals` module provides deterministic generators:
 
-All generators follow the library's shared signal representation and numerical conventions.
+- Discrete-time sample coordinates (`time_axis()`).
+- Sinusoidal signals with configurable frequency, amplitude, and phase (`sine()`).
+- Zero-valued signals (`silence()`).
+- Discrete impulses with configurable position and signed amplitude (`impulse()`).
+
+### Fundamental signal measurements
+
+The `dsp_lab.metrics` module provides:
+
+- Sample peak amplitude and DC offset.
+- Discrete-time energy, mean square, and RMS amplitude.
+- Linear and decibel crest factor.
+- Element-wise amplitude and decibel conversions.
+
+Signal measurements accept finite `float32` and `float64` NumPy arrays, with time along the last axis. Multichannel buffers are measured independently per channel. All measurements use double-precision arithmetic and do not modify input arrays.
+
+These measurements describe discrete sample values, not reconstructed true peak or perceptual loudness.
 
 ## Quick Start
+
+Generate a sine wave and compare its original and processed measurements after a peak-matched nonlinear transformation:
 
 ```python
 import numpy as np
 
-from dsp_lab.signals import sine, time_axis
-
-sample_rate = 48000
-duration = 0.1
-
-t = time_axis(
-    sample_rate=sample_rate,
-    duration=duration,
-)
+from dsp_lab.metrics import crest_factor, peak_amplitude, rms_amplitude
+from dsp_lab.signals import sine
 
 x = sine(
     frequency=1000.0,
-    sample_rate=sample_rate,
-    duration=duration,
+    sample_rate=48000,
+    duration=0.1,
     amplitude=0.5,
 )
 
-# Example nonlinear processing using NumPy
-y = np.tanh(3.0 * x)
+# Example peak-matched saturation using NumPy.
+# This example assumes a nonzero input signal.
+peak = peak_amplitude(x)
+drive = 2.0
+y = peak * np.tanh(drive * x / peak) / np.tanh(drive)
+
+for label, signal in [("Original", x), ("Processed", y)]:
+    print(
+        f"{label}: "
+        f"peak={peak_amplitude(signal):.4f}, "
+        f"RMS={rms_amplitude(signal):.4f}, "
+        f"crest={crest_factor(signal, unit='db'):.2f} dB"
+    )
 ```
 
-See the [Signal Generation API](docs/api/signals.md) for parameter definitions, conventions, and additional examples.
+Expected output (rounded):
+
+```text
+Original: peak=0.5000, RMS=0.3536, crest=3.01 dB
+Processed: peak=0.5000, RMS=0.4161, crest=1.60 dB
+```
+
+The processed signal has the same sample peak amplitude, greater RMS amplitude, and lower crest factor. This demonstrates how the measurements can describe the effect of nonlinear processing. It does not quantify perceived loudness, harmonic distortion, or preservation of musical dynamics.
+
+The waveshaping expression is an illustrative NumPy operation, not a DSP Lab saturation processor.
+
+See the [Signal Generation API](docs/api/signals.md) and [Signal Measurement API](docs/api/metrics.md) for parameter definitions, conventions, and additional examples.
 
 ## Development Setup
 
@@ -98,3 +126,4 @@ python -m build
 - [Signal Conventions](docs/signal_conventions.md) — Foundational signal representation and numerical conventions.
 - [Signal Generation API](docs/api/signals.md) — Public signal generation functions and usage examples.
 - [Measurement Conventions](docs/measurement_conventions.md) — Mathematical definitions and numerical conventions for signal measurements.
+- [Signal Measurement API](docs/api/metrics.md) — Public time-domain measurement and level conversion functions with usage examples.
