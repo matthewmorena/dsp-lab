@@ -1,18 +1,18 @@
 import numpy as np
 import pytest
 
-from dsp_lab.signals import impulse, silence, sine
-
 from dsp_lab.metrics import (
     _validate_signal,
     amplitude_to_db,
+    crest_factor,
     db_to_amplitude,
-    peak_amplitude,
     dc_offset,
     mean_square,
+    peak_amplitude,
     rms_amplitude,
     signal_energy,
 )
+from dsp_lab.signals import impulse, silence, sine
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
@@ -847,13 +847,7 @@ def test_silence_peak_and_dc_offset():
 
 @pytest.mark.parametrize(
     "measurement",
-    [
-        peak_amplitude,
-        dc_offset,
-        signal_energy,
-        mean_square,
-        rms_amplitude,
-    ],
+    [peak_amplitude, dc_offset, signal_energy, mean_square, rms_amplitude, crest_factor],
 )
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 @pytest.mark.parametrize("channels", [1, 2, 4])
@@ -869,13 +863,7 @@ def test_measurement_return_shape(measurement, dtype, channels):
 
 @pytest.mark.parametrize(
     "measurement",
-    [
-        peak_amplitude,
-        dc_offset,
-        signal_energy,
-        mean_square,
-        rms_amplitude,
-    ],
+    [peak_amplitude, dc_offset, signal_energy, mean_square, rms_amplitude, crest_factor],
 )
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_measurement_preserves_input(measurement, dtype):
@@ -900,13 +888,7 @@ def test_measurement_preserves_input(measurement, dtype):
 
 @pytest.mark.parametrize(
     "measurement",
-    [
-        peak_amplitude,
-        dc_offset,
-        signal_energy,
-        mean_square,
-        rms_amplitude,
-    ],
+    [peak_amplitude, dc_offset, signal_energy, mean_square, rms_amplitude, crest_factor],
 )
 def test_measurement_accepts_read_only_noncontiguous_input(
     measurement,
@@ -923,13 +905,7 @@ def test_measurement_accepts_read_only_noncontiguous_input(
 
 @pytest.mark.parametrize(
     "measurement",
-    [
-        peak_amplitude,
-        dc_offset,
-        signal_energy,
-        mean_square,
-        rms_amplitude,
-    ],
+    [peak_amplitude, dc_offset, signal_energy, mean_square, rms_amplitude, crest_factor],
 )
 def test_measurement_rejects_nonfinite_input(measurement):
     signal = np.array([0.5, np.nan])
@@ -940,13 +916,7 @@ def test_measurement_rejects_nonfinite_input(measurement):
 
 @pytest.mark.parametrize(
     "measurement",
-    [
-        peak_amplitude,
-        dc_offset,
-        signal_energy,
-        mean_square,
-        rms_amplitude,
-    ],
+    [peak_amplitude, dc_offset, signal_energy, mean_square, rms_amplitude, crest_factor],
 )
 def test_measurement_rejects_integer_input(measurement):
     signal = np.array([1, 2, 3])
@@ -957,13 +927,7 @@ def test_measurement_rejects_integer_input(measurement):
 
 @pytest.mark.parametrize(
     "measurement",
-    [
-        peak_amplitude,
-        dc_offset,
-        signal_energy,
-        mean_square,
-        rms_amplitude,
-    ],
+    [peak_amplitude, dc_offset, signal_energy, mean_square, rms_amplitude, crest_factor],
 )
 def test_measurement_rejects_empty_input(measurement):
     signal = np.empty(0, dtype=np.float64)
@@ -1302,3 +1266,163 @@ def test_rms_amplitude_includes_dc_content(bias):
         rel=1e-12,
         abs=1e-15,
     )
+
+
+@pytest.mark.parametrize(
+    ("samples", "expected"),
+    [
+        ([1.0], 1.0),
+        ([-2.0], 1.0),
+        ([1.0, -1.0], 1.0),
+        ([0.5, 0.5, 0.5, 0.5], 1.0),
+        ([1.0, 0.0], np.sqrt(2.0)),
+        ([1.0, 0.0, 0.0, 0.0], 2.0),
+        ([1.0, -0.5, 0.5, 0.0], np.sqrt(8.0 / 3.0)),
+    ],
+)
+@pytest.mark.parametrize("unit", ["linear", "db"])
+def test_crest_factor_known_values(samples, expected, unit):
+    signal = np.array(samples, dtype=np.float64)
+
+    if unit == "db":
+        expected = 20.0 * np.log10(expected)
+
+    result = crest_factor(signal, unit=unit)
+
+    assert isinstance(result, float)
+    assert result == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+def test_crest_factor_defaults_to_linear():
+    signal = np.array([1.0, 0.0, 0.0, 0.0])
+
+    assert crest_factor(signal) == 2.0
+
+
+@pytest.mark.parametrize(
+    "gain",
+    [-4.0, -0.5, 0.125, 0.5, 4.0],
+)
+@pytest.mark.parametrize("unit", ["linear", "db"])
+def test_crest_factor_is_invariant_under_gain(gain, unit):
+    signal = np.array([0.5, -0.75, 0.25, -0.125])
+
+    assert crest_factor(signal * gain, unit=unit) == pytest.approx(
+        crest_factor(signal, unit=unit),
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+@pytest.mark.parametrize("unit", ["linear", "db"])
+def test_crest_factor_of_silence(unit):
+    signal = np.zeros(16, dtype=np.float64)
+
+    with np.errstate(all="raise"):
+        result = crest_factor(signal, unit=unit)
+
+    assert isinstance(result, float)
+    assert np.isnan(result)
+
+
+@pytest.mark.parametrize("unit", ["linear", "db"])
+def test_crest_factor_measures_channels_independently(unit):
+    signal = np.array(
+        [
+            [1.0, -1.0, 1.0, -1.0],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0],
+        ],
+        dtype=np.float64,
+    )
+
+    expected = np.array([1.0, 2.0, np.nan])
+
+    if unit == "db":
+        expected = 20.0 * np.log10(expected)
+
+    with np.errstate(all="raise"):
+        result = crest_factor(signal, unit=unit)
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=1e-15,
+        equal_nan=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    [
+        np.finfo(np.float64).smallest_subnormal,
+        1e-300,
+        1e300,
+        np.finfo(np.float64).max,
+    ],
+)
+@pytest.mark.parametrize("unit", ["linear", "db"])
+def test_crest_factor_handles_extreme_magnitudes(
+    amplitude,
+    unit,
+):
+    signal = np.array(
+        [amplitude, 0.0, 0.0, 0.0],
+        dtype=np.float64,
+    )
+
+    expected = 2.0 if unit == "linear" else 20.0 * np.log10(2.0)
+
+    assert crest_factor(signal, unit=unit) == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+@pytest.mark.parametrize("unit", ["linear", "db"])
+def test_crest_factor_of_sine(unit):
+    signal = sine(
+        frequency=1000,
+        sample_rate=48000,
+        num_samples=4800,
+        amplitude=0.75,
+    )
+
+    expected = np.sqrt(2.0)
+
+    if unit == "db":
+        expected = 20.0 * np.log10(expected)
+
+    assert crest_factor(signal, unit=unit) == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+@pytest.mark.parametrize(
+    "unit",
+    ["DB", "dB", "decibels", "", "unknown"],
+)
+def test_crest_factor_rejects_invalid_unit(unit):
+    signal = np.ones(8)
+
+    with pytest.raises(ValueError, match="unit"):
+        crest_factor(signal, unit=unit)
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [None, 1, True, [], np.array(["linear"])],
+)
+def test_crest_factor_rejects_nonstring_unit(unit):
+    signal = np.ones(8)
+
+    with pytest.raises(TypeError, match="unit"):
+        crest_factor(signal, unit=unit)

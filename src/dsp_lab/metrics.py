@@ -2,6 +2,7 @@
 
 import math
 from numbers import Real
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -427,5 +428,51 @@ def rms_amplitude(
         normalized_mean_square = sum_squares / samples.shape[-1]
 
         result = scale * np.sqrt(normalized_mean_square)
+
+    return _format_measurement_result(result)
+
+
+def crest_factor(
+    signal: NDArray,
+    *,
+    unit: Literal["linear", "db"] = "linear",
+) -> float | NDArray[np.float64]:
+    """Measure the peak-to-RMS ratio independently per channel.
+
+    Returns the linear ratio by default, or its equivalent
+    in decibels when unit="db".
+
+    Silent channels return NaN because their crest factor
+    is undefined.
+    """
+    if not isinstance(unit, str):
+        raise TypeError("unit must be a string")
+
+    if unit not in ("linear", "db"):
+        raise ValueError("unit must be 'linear' or 'db'")
+
+    samples = _validate_signal(signal)
+    _, sum_squares = _scaled_sum_squares(samples)
+
+    with np.errstate(
+        over="raise",
+        invalid="raise",
+        under="ignore",
+    ):
+        squared_ratio = np.divide(
+            samples.shape[-1],
+            sum_squares,
+            out=np.full_like(
+                sum_squares,
+                np.nan,
+                dtype=np.float64,
+            ),
+            where=sum_squares != 0.0,
+        )
+
+        if unit == "db":
+            result = 10.0 * np.log10(squared_ratio)
+        else:
+            result = np.sqrt(squared_ratio)
 
     return _format_measurement_result(result)
