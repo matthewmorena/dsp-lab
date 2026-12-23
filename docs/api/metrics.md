@@ -311,13 +311,8 @@ peak = peak_amplitude(original)
 drive = 2.0
 processed = peak * np.tanh(drive * original / peak) / np.tanh(drive)
 
-rms_change_db = amplitude_to_db(
-    rms_amplitude(processed) / rms_amplitude(original)
-)
-crest_change_db = (
-    crest_factor(processed, unit="db")
-    - crest_factor(original, unit="db")
-)
+rms_change_db = amplitude_to_db(rms_amplitude(processed) / rms_amplitude(original))
+crest_change_db = crest_factor(processed, unit="db") - crest_factor(original, unit="db")
 ```
 
 The example produces approximately +1.42 dB of RMS level change and -1.42 dB of crest factor change at the same sample peak amplitude. It uses a controlled NumPy waveshaping expression and a nonzero input, not a built-in saturation processor or a general-purpose peak-matching API.
