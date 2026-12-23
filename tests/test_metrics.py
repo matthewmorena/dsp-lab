@@ -1426,3 +1426,99 @@ def test_crest_factor_rejects_nonstring_unit(unit):
 
     with pytest.raises(TypeError, match="unit"):
         crest_factor(signal, unit=unit)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_measurement_relationships(dtype):
+    signal = np.array(
+        [
+            [0.5, -0.75, 0.25, -0.125],
+            [1.0, 0.0, 0.0, 0.0],
+            [0.25, 0.25, 0.25, 0.25],
+            [0.0, 0.0, 0.0, 0.0],
+        ],
+        dtype=dtype,
+    )
+
+    num_samples = signal.shape[-1]
+
+    energy = signal_energy(signal)
+    ms = mean_square(signal)
+    rms = rms_amplitude(signal)
+    peak = peak_amplitude(signal)
+    crest = crest_factor(signal)
+    crest_db = crest_factor(signal, unit="db")
+
+    np.testing.assert_allclose(
+        energy,
+        num_samples * ms,
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+    np.testing.assert_allclose(
+        rms**2,
+        ms,
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+    non_silent = rms != 0.0
+
+    np.testing.assert_allclose(
+        crest[non_silent],
+        peak[non_silent] / rms[non_silent],
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+    np.testing.assert_allclose(
+        crest_db[non_silent],
+        amplitude_to_db(peak[non_silent]) - amplitude_to_db(rms[non_silent]),
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+    assert np.all(np.isnan(crest[~non_silent]))
+    assert np.all(np.isnan(crest_db[~non_silent]))
+
+
+@pytest.mark.parametrize("drive", [0.5, 1.0, 2.0, 4.0])
+def test_measurements_describe_peak_matched_saturation(drive):
+    amplitude = 0.5
+
+    original = sine(
+        frequency=1000,
+        sample_rate=48000,
+        num_samples=4800,
+        amplitude=amplitude,
+    )
+
+    processed = amplitude * np.tanh(drive * original / amplitude) / np.tanh(drive)
+
+    assert peak_amplitude(processed) == pytest.approx(
+        peak_amplitude(original),
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+    assert rms_amplitude(processed) > rms_amplitude(original)
+
+    assert mean_square(processed) > mean_square(original)
+
+    assert signal_energy(processed) > signal_energy(original)
+
+    assert crest_factor(processed) < crest_factor(original)
+
+    assert crest_factor(
+        processed,
+        unit="db",
+    ) < crest_factor(
+        original,
+        unit="db",
+    )
+
+    assert dc_offset(processed) == pytest.approx(
+        0.0,
+        abs=1e-12,
+    )
