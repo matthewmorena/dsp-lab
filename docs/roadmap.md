@@ -4,17 +4,17 @@ The roadmap describes the planned development of DSP Lab. Milestone scope and or
 
 ## M000 — Project Foundation
 
-**Status:** In progress
+**Status:** Completed
 
-- [X] Initialize Git repository.
-- [X] Establish Python package structure.
-- [X] Configure package metadata and build system.
-- [X] Establish virtual environment and editable installation.
-- [X] Configure pytest.
-- [X] Configure linting and formatting.
-- [X] Establish continuous integration.
-- [X] Validate package installation and distribution builds.
-- [X] Establish initial documentation.
+- [x] Initialize Git repository.
+- [x] Establish Python package structure.
+- [x] Configure package metadata and build system.
+- [x] Establish virtual environment and editable installation.
+- [x] Configure pytest.
+- [x] Configure linting and formatting.
+- [x] Establish continuous integration.
+- [x] Validate package installation and distribution builds.
+- [x] Establish initial documentation.
 
 ## M001 — Signal Generation
 
@@ -48,9 +48,51 @@ and deterministic signal generation utilities.
 
 ## M002 — Fundamental Signal Measurements
 
-**Status:** Planned
+**Status:** Completed
 
-Implement foundational measurements including sample peak, RMS, decibel conversion, and crest factor.
+Establish foundational time-domain signal measurements
+and amplitude level conversions for controlled audio DSP
+experimentation and numerical validation.
+
+### Scope
+
+- [x] Define and document measurement conventions.
+- [x] Establish multichannel measurement and return-shape conventions.
+- [x] Implement signal array validation.
+- [x] Implement amplitude-to-decibel conversion.
+- [x] Implement decibel-to-amplitude conversion.
+- [x] Implement sample peak amplitude measurement.
+- [x] Implement DC offset measurement.
+- [x] Implement discrete-time signal energy measurement.
+- [x] Implement mean square measurement.
+- [x] Implement RMS amplitude measurement.
+- [x] Implement crest factor measurement.
+- [x] Validate analytical measurement properties.
+- [x] Validate multichannel behavior and input handling.
+- [x] Validate numerical precision and edge cases.
+- [x] Demonstrate measurements in a controlled signal processing comparison.
+- [x] Document public APIs and usage examples.
+
+### Acceptance Criteria
+
+- Measurements follow documented mathematical definitions and signal conventions.
+- Mono and multichannel inputs are handled consistently.
+- Supported floating-point inputs are measured with appropriate numerical precision.
+- Invalid inputs and undefined measurements have explicitly documented behavior.
+- Measurement functions do not mutate input arrays.
+- Analytical reference signals produce expected results within justified numerical tolerances.
+- Automated tests, linting, formatting, package builds, and CI checks pass.
+
+### Out of Scope
+
+- FFT and spectral analysis.
+- Harmonic distortion measurements.
+- True peak estimation.
+- Perceptual loudness and LUFS measurements.
+- Windowed and time-varying measurements.
+- Signal normalization and gain matching utilities.
+- Visualization and plotting.
+- Audio file I/O.
 
 ## M003 — Spectral and Harmonic Analysis
 
