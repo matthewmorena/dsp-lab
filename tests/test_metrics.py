@@ -9,6 +9,9 @@ from dsp_lab.metrics import (
     db_to_amplitude,
     peak_amplitude,
     dc_offset,
+    mean_square,
+    rms_amplitude,
+    signal_energy,
 )
 
 
@@ -842,7 +845,38 @@ def test_silence_peak_and_dc_offset():
     assert dc_offset(signal) == 0.0
 
 
-@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+@pytest.mark.parametrize(
+    "measurement",
+    [
+        peak_amplitude,
+        dc_offset,
+        signal_energy,
+        mean_square,
+        rms_amplitude,
+    ],
+)
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("channels", [1, 2, 4])
+def test_measurement_return_shape(measurement, dtype, channels):
+    signal = np.ones((channels, 8), dtype=dtype)
+
+    result = measurement(signal)
+
+    assert isinstance(result, np.ndarray)
+    assert result.shape == (channels,)
+    assert result.dtype == np.float64
+
+
+@pytest.mark.parametrize(
+    "measurement",
+    [
+        peak_amplitude,
+        dc_offset,
+        signal_energy,
+        mean_square,
+        rms_amplitude,
+    ],
+)
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_measurement_preserves_input(measurement, dtype):
     signal = np.array(
@@ -864,7 +898,39 @@ def test_measurement_preserves_input(measurement, dtype):
     assert signal.dtype == dtype
 
 
-@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+@pytest.mark.parametrize(
+    "measurement",
+    [
+        peak_amplitude,
+        dc_offset,
+        signal_energy,
+        mean_square,
+        rms_amplitude,
+    ],
+)
+def test_measurement_accepts_read_only_noncontiguous_input(
+    measurement,
+):
+    signal = np.linspace(-1.0, 1.0, 16)[::2]
+    expected = measurement(signal.copy())
+
+    assert not signal.flags.c_contiguous
+
+    signal.setflags(write=False)
+
+    assert measurement(signal) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "measurement",
+    [
+        peak_amplitude,
+        dc_offset,
+        signal_energy,
+        mean_square,
+        rms_amplitude,
+    ],
+)
 def test_measurement_rejects_nonfinite_input(measurement):
     signal = np.array([0.5, np.nan])
 
@@ -872,7 +938,16 @@ def test_measurement_rejects_nonfinite_input(measurement):
         measurement(signal)
 
 
-@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+@pytest.mark.parametrize(
+    "measurement",
+    [
+        peak_amplitude,
+        dc_offset,
+        signal_energy,
+        mean_square,
+        rms_amplitude,
+    ],
+)
 def test_measurement_rejects_integer_input(measurement):
     signal = np.array([1, 2, 3])
 
@@ -880,9 +955,350 @@ def test_measurement_rejects_integer_input(measurement):
         measurement(signal)
 
 
-@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+@pytest.mark.parametrize(
+    "measurement",
+    [
+        peak_amplitude,
+        dc_offset,
+        signal_energy,
+        mean_square,
+        rms_amplitude,
+    ],
+)
 def test_measurement_rejects_empty_input(measurement):
     signal = np.empty(0, dtype=np.float64)
 
     with pytest.raises(ValueError, match="empty"):
         measurement(signal)
+
+
+@pytest.mark.parametrize(
+    ("samples", "expected_energy", "expected_mean_square"),
+    [
+        ([0.0, 0.0], 0.0, 0.0),
+        ([1.0, -1.0], 2.0, 1.0),
+        ([1.0, 0.0, 0.0, 0.0], 1.0, 0.25),
+        ([0.5, -0.5], 0.5, 0.25),
+        ([1.0, -0.5, 0.5, 0.0], 1.5, 0.375),
+        ([-2.0], 4.0, 4.0),
+        ([2.0, -2.0], 8.0, 4.0),
+    ],
+)
+def test_squared_amplitude_measurements(
+    samples,
+    expected_energy,
+    expected_mean_square,
+):
+    signal = np.array(samples, dtype=np.float64)
+
+    energy = signal_energy(signal)
+    power = mean_square(signal)
+    rms = rms_amplitude(signal)
+
+    assert type(energy) is float
+    assert type(power) is float
+    assert type(rms) is float
+
+    assert energy == pytest.approx(
+        expected_energy,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+    assert power == pytest.approx(
+        expected_mean_square,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+    assert rms == pytest.approx(
+        np.sqrt(expected_mean_square),
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+def test_squared_amplitude_measurements_multichannel():
+    signal = np.array(
+        [
+            [1.0, -1.0, 0.0, 0.0],
+            [0.25, -0.25, 0.25, -0.25],
+            [0.0, 0.0, 0.0, 0.0],
+        ]
+    )
+
+    np.testing.assert_allclose(
+        signal_energy(signal),
+        np.array([2.0, 0.25, 0.0]),
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+    np.testing.assert_allclose(
+        mean_square(signal),
+        np.array([0.5, 0.0625, 0.0]),
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+    np.testing.assert_allclose(
+        rms_amplitude(signal),
+        np.array([1.0 / np.sqrt(2.0), 0.25, 0.0]),
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    "gain",
+    [-4.0, -0.5, 0.0, 0.5, 4.0],
+)
+def test_squared_amplitude_measurements_gain_scaling(gain):
+    signal = np.array([0.5, -0.75, 0.25, -0.125])
+    processed = signal * gain
+
+    assert signal_energy(processed) == pytest.approx(gain**2 * signal_energy(signal))
+
+    assert mean_square(processed) == pytest.approx(gain**2 * mean_square(signal))
+
+    assert rms_amplitude(processed) == pytest.approx(abs(gain) * rms_amplitude(signal))
+
+
+@pytest.mark.parametrize("repetitions", [2, 4, 8])
+def test_measurements_of_repeated_signal(repetitions):
+    signal = np.array([0.5, -0.75, 0.25, -0.125])
+    repeated = np.tile(signal, repetitions)
+
+    assert signal_energy(repeated) == pytest.approx(repetitions * signal_energy(signal))
+
+    assert mean_square(repeated) == pytest.approx(mean_square(signal))
+
+    assert rms_amplitude(repeated) == pytest.approx(rms_amplitude(signal))
+
+
+@pytest.mark.parametrize(
+    "amplitude",
+    [1e-200, 1e-100, 1e100, 1e200],
+)
+def test_rms_amplitude_handles_extreme_magnitudes(amplitude):
+    signal = np.array([amplitude, -amplitude])
+
+    with np.errstate(all="raise"):
+        result = rms_amplitude(signal)
+
+    assert result == pytest.approx(
+        amplitude,
+        rel=1e-12,
+        abs=0.0,
+    )
+
+
+def test_mean_square_avoids_intermediate_energy_overflow():
+    signal = np.array([1e154, 1e154])
+
+    with pytest.raises(FloatingPointError):
+        signal_energy(signal)
+
+    with np.errstate(all="raise"):
+        result = mean_square(signal)
+
+    assert result == pytest.approx(
+        1e308,
+        rel=1e-12,
+        abs=0.0,
+    )
+
+
+def test_mean_square_avoids_intermediate_square_overflow():
+    signal = np.array([1.5e154, 0.0])
+
+    with np.errstate(all="raise"):
+        result = mean_square(signal)
+
+    assert result == pytest.approx(
+        1.125e308,
+        rel=1e-12,
+        abs=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    "measurement",
+    [signal_energy, mean_square],
+)
+def test_squared_measurement_rejects_overflow(measurement):
+    signal = np.array([1e200, -1e200])
+
+    with pytest.raises(FloatingPointError):
+        measurement(signal)
+
+
+@pytest.mark.parametrize(
+    "measurement",
+    [signal_energy, mean_square],
+)
+def test_squared_measurement_permits_underflow(measurement):
+    signal = np.array([1e-200, -1e-200])
+
+    with np.errstate(all="raise"):
+        result = measurement(signal)
+
+    assert result == 0.0
+
+
+def test_signal_energy_preserves_subnormal_result():
+    signal = np.full(16, 1e-162, dtype=np.float64)
+
+    with np.errstate(all="raise"):
+        result = signal_energy(signal)
+
+    smallest = np.finfo(np.float64).smallest_subnormal
+
+    assert result == 3 * smallest
+
+
+def test_rms_amplitude_handles_extreme_channels():
+    signal = np.array(
+        [
+            [1e200, -1e200],
+            [1e-200, -1e-200],
+            [0.0, 0.0],
+        ]
+    )
+
+    with np.errstate(all="raise"):
+        result = rms_amplitude(signal)
+
+    np.testing.assert_allclose(
+        result,
+        np.array([1e200, 1e-200, 0.0]),
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    "measurement",
+    [signal_energy, mean_square],
+)
+def test_squared_measurement_rejects_overflowing_channel(measurement):
+    signal = np.array(
+        [
+            [0.5, -0.5],
+            [1e200, -1e200],
+        ]
+    )
+
+    with pytest.raises(FloatingPointError):
+        measurement(signal)
+
+
+def test_squared_amplitude_measurements_promote_float32():
+    signal = np.array([1e20, -1e20], dtype=np.float32)
+
+    amplitude = float(signal[0])
+
+    with np.errstate(all="raise"):
+        energy = signal_energy(signal)
+        power = mean_square(signal)
+        rms = rms_amplitude(signal)
+
+    assert energy == pytest.approx(
+        2.0 * amplitude**2,
+        rel=1e-12,
+        abs=0.0,
+    )
+
+    assert power == pytest.approx(
+        amplitude**2,
+        rel=1e-12,
+        abs=0.0,
+    )
+
+    assert rms == pytest.approx(
+        amplitude,
+        rel=1e-12,
+        abs=0.0,
+    )
+
+
+@pytest.mark.parametrize("amplitude", [0.1, 0.5, 1.0, 2.0])
+def test_squared_amplitude_measurements_of_sine(amplitude):
+    signal = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        duration=1.0,
+        amplitude=amplitude,
+    )
+
+    assert signal_energy(signal) == pytest.approx(
+        signal.size * amplitude**2 / 2.0,
+        rel=1e-12,
+    )
+
+    assert mean_square(signal) == pytest.approx(
+        amplitude**2 / 2.0,
+        rel=1e-12,
+    )
+
+    assert rms_amplitude(signal) == pytest.approx(
+        amplitude / np.sqrt(2.0),
+        rel=1e-12,
+    )
+
+
+@pytest.mark.parametrize("num_samples", [1, 16, 128, 4096])
+@pytest.mark.parametrize("amplitude", [-2.0, 0.5, 1.0])
+def test_squared_amplitude_measurements_of_impulse(
+    num_samples,
+    amplitude,
+):
+    signal = impulse(
+        sample_rate=48000,
+        num_samples=num_samples,
+        amplitude=amplitude,
+    )
+
+    assert signal_energy(signal) == pytest.approx(amplitude**2)
+
+    assert mean_square(signal) == pytest.approx(amplitude**2 / num_samples)
+
+    assert rms_amplitude(signal) == pytest.approx(abs(amplitude) / np.sqrt(num_samples))
+
+
+@pytest.mark.parametrize(
+    "measurement",
+    [signal_energy, mean_square, rms_amplitude],
+)
+def test_squared_amplitude_measurement_of_silence(measurement):
+    signal = silence(
+        sample_rate=48000,
+        num_samples=128,
+    )
+
+    with np.errstate(all="raise"):
+        result = measurement(signal)
+
+    assert result == 0.0
+
+
+@pytest.mark.parametrize("bias", [-0.5, -0.25, 0.0, 0.25, 0.5])
+def test_rms_amplitude_includes_dc_content(bias):
+    amplitude = 0.5
+
+    signal = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        duration=1.0,
+        amplitude=amplitude,
+    )
+
+    biased = signal + bias
+
+    expected = np.sqrt(amplitude**2 / 2.0 + bias**2)
+
+    assert rms_amplitude(biased) == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-15,
+    )

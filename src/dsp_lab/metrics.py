@@ -265,3 +265,167 @@ def dc_offset(
         result = np.where(finite, result, fallback)
 
     return _format_measurement_result(result)
+
+
+def _scaled_sum_squares(
+    samples: NDArray[np.float64],
+) -> tuple[
+    np.float64 | NDArray[np.float64],
+    np.float64 | NDArray[np.float64],
+]:
+    """Calculate per-channel peak and scaled sum of squares.
+
+    Expects an already validated double-precision signal.
+    All-zero channels produce a peak and sum of squares of zero.
+    """
+    scale = np.max(
+        np.abs(samples),
+        axis=-1,
+        keepdims=True,
+    )
+
+    with np.errstate(
+        over="raise",
+        invalid="raise",
+        under="ignore",
+    ):
+        normalized = np.divide(
+            samples,
+            scale,
+            out=np.zeros_like(samples),
+            where=scale != 0.0,
+        )
+
+        sum_squares = np.sum(
+            normalized**2,
+            axis=-1,
+        )
+
+    return scale[..., 0], sum_squares
+
+
+def signal_energy(
+    signal: NDArray,
+) -> float | NDArray[np.float64]:
+    """Measure total discrete-time signal energy.
+
+    Parameters
+    ----------
+    signal : ndarray
+        Nonempty, finite float32 or float64 audio signal
+        with time along the last axis.
+
+    Returns
+    -------
+    float or NDArray[np.float64]
+        Sum of squared sample amplitudes. Mono inputs return
+        a Python float. Multichannel inputs return one value
+        per channel.
+
+    Raises
+    ------
+    TypeError
+        If the input has an unsupported type or dtype.
+    ValueError
+        If the input has an invalid shape or nonfinite samples.
+    FloatingPointError
+        If the calculated energy exceeds numerical limits.
+    """
+    samples = _validate_signal(signal)
+
+    scale, sum_squares = _scaled_sum_squares(samples)
+
+    with np.errstate(
+        over="raise",
+        invalid="raise",
+        under="ignore",
+    ):
+        result = scale * (scale * sum_squares)
+
+    return _format_measurement_result(result)
+
+
+def mean_square(
+    signal: NDArray,
+) -> float | NDArray[np.float64]:
+    """Measure mean squared sample amplitude.
+
+    Parameters
+    ----------
+    signal : ndarray
+        Nonempty, finite float32 or float64 audio signal
+        with time along the last axis.
+
+    Returns
+    -------
+    float or NDArray[np.float64]
+        Mean squared sample amplitude. Mono inputs return
+        a Python float. Multichannel inputs return one value
+        per channel.
+
+    Raises
+    ------
+    TypeError
+        If the input has an unsupported type or dtype.
+    ValueError
+        If the input has an invalid shape or nonfinite samples.
+    FloatingPointError
+        If the calculated mean square exceeds numerical limits.
+    """
+    samples = _validate_signal(signal)
+
+    scale, sum_squares = _scaled_sum_squares(samples)
+
+    with np.errstate(
+        over="raise",
+        invalid="raise",
+        under="ignore",
+    ):
+        normalized_mean_square = sum_squares / samples.shape[-1]
+
+        result = scale * (scale * normalized_mean_square)
+
+    return _format_measurement_result(result)
+
+
+def rms_amplitude(
+    signal: NDArray,
+) -> float | NDArray[np.float64]:
+    """Measure root mean square sample amplitude.
+
+    Parameters
+    ----------
+    signal : ndarray
+        Nonempty, finite float32 or float64 audio signal
+        with time along the last axis.
+
+    Returns
+    -------
+    float or NDArray[np.float64]
+        RMS amplitude, including DC content. Mono inputs
+        return a Python float. Multichannel inputs return
+        one value per channel.
+
+    Raises
+    ------
+    TypeError
+        If the input has an unsupported type or dtype.
+    ValueError
+        If the input has an invalid shape or nonfinite samples.
+    FloatingPointError
+        If the calculation exceeds numerical limits.
+    """
+    samples = _validate_signal(signal)
+
+    scale, sum_squares = _scaled_sum_squares(samples)
+
+    with np.errstate(
+        over="raise",
+        invalid="raise",
+        under="ignore",
+    ):
+        normalized_mean_square = sum_squares / samples.shape[-1]
+
+        result = scale * np.sqrt(normalized_mean_square)
+
+    return _format_measurement_result(result)
