@@ -1,10 +1,14 @@
 import numpy as np
 import pytest
 
+from dsp_lab.signals import impulse, silence, sine
+
 from dsp_lab.metrics import (
     _validate_signal,
     amplitude_to_db,
     db_to_amplitude,
+    peak_amplitude,
+    dc_offset,
 )
 
 
@@ -570,3 +574,315 @@ def test_conversion_rejects_extended_precision_overflow(
 
     with pytest.raises(FloatingPointError, match="float64"):
         converter(value)
+
+
+@pytest.mark.parametrize(
+    ("samples", "expected"),
+    [
+        ([0.0, 0.0, 0.0], 0.0),
+        ([0.5, 1.0, 0.25], 1.0),
+        ([-0.5, -0.9, -0.1], 0.9),
+        ([0.5, -0.9, 0.2], 0.9),
+        ([2.0, -4.0, 1.0], 4.0),
+        ([-0.5], 0.5),
+    ],
+)
+def test_peak_amplitude_known_values(samples, expected):
+    signal = np.array(samples, dtype=np.float64)
+
+    result = peak_amplitude(signal)
+
+    assert type(result) is float
+    assert result == expected
+
+
+def test_peak_amplitude_measures_channels_independently():
+    signal = np.array(
+        [
+            [0.5, -0.8, 0.2],
+            [0.1, -0.25, 0.2],
+            [0.0, 0.0, 0.0],
+        ]
+    )
+
+    result = peak_amplitude(signal)
+
+    np.testing.assert_array_equal(
+        result,
+        np.array([0.8, 0.25, 0.0]),
+    )
+
+    assert result.shape == (3,)
+    assert result.dtype == np.float64
+
+
+def test_peak_amplitude_preserves_channel_dimension():
+    signal = np.array([[0.5, -0.8, 0.2]])
+
+    result = peak_amplitude(signal)
+
+    assert isinstance(result, np.ndarray)
+    assert result.shape == (1,)
+    assert result[0] == 0.8
+
+
+@pytest.mark.parametrize("gain", [-4.0, -0.5, 0.0, 0.5, 4.0])
+def test_peak_amplitude_scales_with_absolute_gain(gain):
+    signal = np.array([0.5, -0.75, 0.25])
+
+    expected = abs(gain) * peak_amplitude(signal)
+    result = peak_amplitude(signal * gain)
+
+    assert result == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("samples", "expected"),
+    [
+        ([0.0, 0.0, 0.0], 0.0),
+        ([1.0, -1.0], 0.0),
+        ([1.0, 0.0, 0.0, 0.0], 0.25),
+        ([0.5, 0.5, 0.5], 0.5),
+        ([-0.5, -0.5, -0.5], -0.5),
+        ([1.0, -0.5, 0.5, 0.0], 0.25),
+        ([-2.0], -2.0),
+    ],
+)
+def test_dc_offset_known_values(samples, expected):
+    signal = np.array(samples, dtype=np.float64)
+
+    result = dc_offset(signal)
+
+    assert type(result) is float
+    assert result == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+def test_dc_offset_measures_channels_independently():
+    signal = np.array(
+        [
+            [0.5, 0.5, 0.5],
+            [-0.5, -0.5, -0.5],
+            [0.0, 0.0, 0.0],
+        ]
+    )
+
+    result = dc_offset(signal)
+
+    np.testing.assert_array_equal(
+        result,
+        np.array([0.5, -0.5, 0.0]),
+    )
+
+    assert result.shape == (3,)
+    assert result.dtype == np.float64
+
+
+def test_dc_offset_preserves_channel_dimension():
+    signal = np.array([[0.25, 0.25, 0.25]])
+
+    result = dc_offset(signal)
+
+    assert isinstance(result, np.ndarray)
+    assert result.shape == (1,)
+    assert result[0] == 0.25
+
+
+@pytest.mark.parametrize("gain", [-4.0, -0.5, 0.0, 0.5, 4.0])
+def test_dc_offset_scales_with_signed_gain(gain):
+    signal = np.array([0.5, -0.25, 0.5])
+
+    expected = gain * dc_offset(signal)
+    result = dc_offset(signal * gain)
+
+    assert result == pytest.approx(
+        expected,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+@pytest.mark.parametrize("amplitude", [-1e308, 1e308])
+def test_dc_offset_avoids_intermediate_overflow(amplitude):
+    signal = np.array([amplitude, amplitude])
+
+    with np.errstate(all="raise"):
+        result = dc_offset(signal)
+
+    assert result == pytest.approx(
+        amplitude,
+        rel=1e-12,
+        abs=0.0,
+    )
+
+
+def test_dc_offset_handles_overflow_and_silence_independently():
+    signal = np.array(
+        [
+            [1e308, 1e308, 1e308],
+            [0.5, 0.5, 0.5],
+            [0.0, 0.0, 0.0],
+        ]
+    )
+
+    with np.errstate(all="raise"):
+        result = dc_offset(signal)
+
+    np.testing.assert_allclose(
+        result,
+        np.array([1e308, 0.5, 0.0]),
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+
+def test_dc_offset_handles_large_cancelling_values():
+    signal = np.array(
+        [
+            1e308,
+            1e308,
+            -1e308,
+            -1e308,
+        ]
+    )
+
+    with np.errstate(all="raise"):
+        result = dc_offset(signal)
+
+    assert result == 0.0
+
+
+def test_dc_offset_preserves_valid_channel_results():
+    signal = np.array(
+        [
+            [1e308, 1e308, 1e308],
+            [1e308, -1e308, 1e-100],
+        ]
+    )
+
+    result = dc_offset(signal)
+
+    expected = np.array([1e308, 1e-100 / 3.0])
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+
+def test_peak_amplitude_of_sine():
+    signal = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        duration=1.0,
+        amplitude=0.5,
+    )
+
+    assert peak_amplitude(signal) == pytest.approx(
+        0.5,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+def test_dc_offset_of_unbiased_sine():
+    signal = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        duration=1.0,
+    )
+
+    assert dc_offset(signal) == pytest.approx(
+        0.0,
+        rel=0.0,
+        abs=1e-12,
+    )
+
+
+def test_dc_offset_of_biased_sine():
+    signal = sine(
+        frequency=1000.0,
+        sample_rate=48000,
+        duration=1.0,
+        amplitude=0.5,
+    )
+
+    biased = signal + 0.25
+
+    assert dc_offset(biased) == pytest.approx(
+        0.25,
+        rel=1e-12,
+        abs=1e-15,
+    )
+
+
+def test_impulse_peak_and_dc_offset():
+    signal = impulse(
+        sample_rate=48000,
+        num_samples=16,
+        amplitude=-2.0,
+    )
+
+    assert peak_amplitude(signal) == 2.0
+    assert dc_offset(signal) == -2.0 / 16.0
+
+
+def test_silence_peak_and_dc_offset():
+    signal = silence(
+        sample_rate=48000,
+        num_samples=128,
+    )
+
+    assert peak_amplitude(signal) == 0.0
+    assert dc_offset(signal) == 0.0
+
+
+@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_measurement_preserves_input(measurement, dtype):
+    signal = np.array(
+        [
+            [0.5, -0.5],
+            [0.25, 0.75],
+        ],
+        dtype=dtype,
+    )
+
+    original = signal.copy()
+
+    result = measurement(signal)
+
+    assert result.dtype == np.float64
+    assert result.shape == (2,)
+
+    np.testing.assert_array_equal(signal, original)
+    assert signal.dtype == dtype
+
+
+@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+def test_measurement_rejects_nonfinite_input(measurement):
+    signal = np.array([0.5, np.nan])
+
+    with pytest.raises(ValueError, match="finite"):
+        measurement(signal)
+
+
+@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+def test_measurement_rejects_integer_input(measurement):
+    signal = np.array([1, 2, 3])
+
+    with pytest.raises(TypeError, match="dtype"):
+        measurement(signal)
+
+
+@pytest.mark.parametrize("measurement", [peak_amplitude, dc_offset])
+def test_measurement_rejects_empty_input(measurement):
+    signal = np.empty(0, dtype=np.float64)
+
+    with pytest.raises(ValueError, match="empty"):
+        measurement(signal)

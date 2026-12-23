@@ -164,3 +164,104 @@ def db_to_amplitude(
         return np.asarray(result, dtype=np.float64)
 
     return float(result)
+
+
+def _format_measurement_result(
+    result: np.float64 | NDArray[np.float64],
+) -> float | NDArray[np.float64]:
+    """Return a Python float for scalar measurement results."""
+    if result.ndim == 0:
+        return float(result)
+
+    return np.asarray(result, dtype=np.float64)
+
+
+def peak_amplitude(
+    signal: NDArray,
+) -> float | NDArray[np.float64]:
+    """Measure the maximum absolute sample amplitude.
+
+    Parameters
+    ----------
+    signal : ndarray
+        Nonempty, finite float32 or float64 audio signal
+        with time along the last axis.
+
+    Returns
+    -------
+    float or NDArray[np.float64]
+        Sample peak amplitude. Mono inputs return a Python
+        float. Multichannel inputs return one value per channel.
+
+    Raises
+    ------
+    TypeError
+        If the input has an unsupported type or dtype.
+    ValueError
+        If the input has an invalid shape or nonfinite samples.
+    """
+    samples = _validate_signal(signal)
+
+    result = np.max(np.abs(samples), axis=-1)
+
+    return _format_measurement_result(result)
+
+
+def dc_offset(
+    signal: NDArray,
+) -> float | NDArray[np.float64]:
+    """Measure the arithmetic mean of sample amplitudes.
+
+    Parameters
+    ----------
+    signal : ndarray
+        Nonempty, finite float32 or float64 audio signal
+        with time along the last axis.
+
+    Returns
+    -------
+    float or NDArray[np.float64]
+        Signed DC offset. Mono inputs return a Python float.
+        Multichannel inputs return one value per channel.
+
+    Raises
+    ------
+    TypeError
+        If the input has an unsupported type or dtype.
+    ValueError
+        If the input has an invalid shape or nonfinite samples.
+    FloatingPointError
+        If the fallback calculation exceeds numerical limits.
+
+    Notes
+    -----
+    A peak-scaled calculation is used when necessary to
+    avoid intermediate overflow during accumulation.
+    """
+    samples = _validate_signal(signal)
+
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        result = np.mean(samples, axis=-1)
+
+    finite = np.isfinite(result)
+
+    if not np.all(finite):
+        scale = np.max(
+            np.abs(samples),
+            axis=-1,
+            keepdims=True,
+        )
+
+        with np.errstate(over="raise", invalid="raise", under="ignore"):
+            normalized = np.divide(
+                samples,
+                scale,
+                out=np.zeros_like(samples),
+                where=scale != 0.0,
+            )
+
+            fallback = np.mean(normalized, axis=-1) * scale[..., 0]
+
+        result = np.where(finite, result, fallback)
+
+    return _format_measurement_result(result)
