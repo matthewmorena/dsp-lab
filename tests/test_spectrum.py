@@ -1,7 +1,9 @@
+from dataclasses import FrozenInstanceError
+
 import numpy as np
 import pytest
 
-from dsp_lab.spectrum import frequency_axis
+from dsp_lab.spectrum import Spectrum, frequency_axis
 
 
 @pytest.mark.parametrize(
@@ -102,3 +104,144 @@ def test_frequency_axis_handles_large_representable_sample_rate():
 
     expected = np.array([0.0, sample_rate / 4, sample_rate / 2])
     np.testing.assert_array_equal(result, expected)
+
+
+@pytest.mark.parametrize("num_samples", [8, 9])
+@pytest.mark.parametrize("channels", [None, 1, 2, 4])
+def test_spectrum_preserves_coefficient_shape(num_samples, channels):
+    bin_count = num_samples // 2 + 1
+    shape = (bin_count,) if channels is None else (channels, bin_count)
+    coefficients = np.full(shape, 0.5 + 0.25j, dtype=np.complex128)
+
+    coefficients[..., 0] = 0.5
+    if num_samples % 2 == 0:
+        coefficients[..., -1] = 0.5
+
+    spectrum = Spectrum(
+        coefficients=coefficients,
+        sample_rate=48000,
+        num_samples=num_samples,
+        window="rectangular",
+        window_sum=float(num_samples),
+    )
+
+    assert spectrum.coefficients.shape == shape
+    assert spectrum.coefficients.dtype == np.complex128
+    assert spectrum.sample_rate == 48000
+    assert spectrum.num_samples == num_samples
+    assert spectrum.window == "rectangular"
+    assert spectrum.window_sum == float(num_samples)
+
+    np.testing.assert_array_equal(
+        spectrum.coefficients,
+        coefficients,
+    )
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "window", "window_sum", "expected_frequencies", "expected_gain"),
+    [
+        (1, "rectangular", 1.0, [0.0], 1.0),
+        (8, "rectangular", 8.0, [0.0, 9.0, 18.0, 27.0, 36.0], 1.0),
+        (9, "rectangular", 9.0, [0.0, 8.0, 16.0, 24.0, 32.0], 1.0),
+        (8, "hann", 4.0, [0.0, 9.0, 18.0, 27.0, 36.0], 0.5),
+        (9, "hann", 4.5, [0.0, 8.0, 16.0, 24.0, 32.0], 0.5),
+    ],
+)
+def test_spectrum_derived_properties(
+    num_samples,
+    window,
+    window_sum,
+    expected_frequencies,
+    expected_gain,
+):
+    spectrum = Spectrum(
+        coefficients=np.zeros(
+            num_samples // 2 + 1,
+            dtype=np.complex128,
+        ),
+        sample_rate=72,
+        num_samples=num_samples,
+        window=window,
+        window_sum=window_sum,
+    )
+
+    assert spectrum.frequencies.dtype == np.float64
+    np.testing.assert_array_equal(
+        spectrum.frequencies,
+        expected_frequencies,
+    )
+
+    assert type(spectrum.bin_spacing) is float
+    assert spectrum.bin_spacing == 72 / num_samples
+
+    assert type(spectrum.coherent_gain) is float
+    assert spectrum.coherent_gain == expected_gain
+
+
+def test_spectrum_owns_read_only_coefficients():
+    coefficients = np.array(
+        [1.0, 2.0 + 3.0j, -4.0],
+        dtype=np.complex128,
+    )
+    original = coefficients.copy()
+
+    spectrum = Spectrum(
+        coefficients=coefficients,
+        sample_rate=8,
+        num_samples=4,
+        window="rectangular",
+        window_sum=4.0,
+    )
+
+    assert not spectrum.coefficients.flags.writeable
+    assert coefficients.flags.writeable
+    assert not np.shares_memory(
+        spectrum.coefficients,
+        coefficients,
+    )
+
+    with pytest.raises(ValueError, match="read-only"):
+        spectrum.coefficients[0] = 0.0
+
+    coefficients[:] = 0.0
+
+    np.testing.assert_array_equal(
+        spectrum.coefficients,
+        original,
+    )
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["coefficients", "sample_rate", "num_samples", "window", "window_sum"],
+)
+def test_spectrum_fields_are_frozen(field):
+    spectrum = Spectrum(
+        coefficients=np.zeros(3, dtype=np.complex128),
+        sample_rate=8,
+        num_samples=4,
+        window="rectangular",
+        window_sum=4.0,
+    )
+
+    with pytest.raises(FrozenInstanceError):
+        setattr(spectrum, field, None)
+
+
+def test_spectrum_frequency_arrays_are_independent():
+    spectrum = Spectrum(
+        coefficients=np.zeros(3, dtype=np.complex128),
+        sample_rate=8,
+        num_samples=4,
+        window="rectangular",
+        window_sum=4.0,
+    )
+
+    frequencies = spectrum.frequencies
+    frequencies[:] = -1.0
+
+    np.testing.assert_array_equal(
+        spectrum.frequencies,
+        [0.0, 2.0, 4.0],
+    )
