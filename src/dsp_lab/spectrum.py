@@ -110,3 +110,37 @@ def compute_spectrum(
         window="rectangular",
         window_sum=float(count),
     )
+
+
+def amplitude_spectrum(spectrum: Spectrum) -> NDArray[np.float64]:
+    """Return normalized one-sided linear amplitude measurements.
+
+    DC and even-length Nyquist bins use the full window sum.
+    Other positive-frequency bins use half the window sum.
+    """
+    if not isinstance(spectrum, Spectrum):
+        raise TypeError("spectrum must be a Spectrum")
+
+    coefficients = spectrum.coefficients
+    divisor = np.full(
+        coefficients.shape[-1],
+        spectrum.window_sum / 2.0,
+        dtype=np.float64,
+    )
+    divisor[0] = spectrum.window_sum
+
+    if spectrum.num_samples % 2 == 0:
+        divisor[-1] = spectrum.window_sum
+
+    with np.errstate(
+        over="raise",
+        invalid="raise",
+        divide="raise",
+        under="ignore",
+    ):
+        real = coefficients.real / divisor
+        imag = coefficients.imag / divisor
+
+        result = np.hypot(real, imag)
+
+    return result

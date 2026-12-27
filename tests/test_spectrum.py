@@ -3,8 +3,14 @@ from dataclasses import FrozenInstanceError
 import numpy as np
 import pytest
 
+from dsp_lab.metrics import amplitude_to_db
 from dsp_lab.signals import impulse, sine
-from dsp_lab.spectrum import Spectrum, compute_spectrum, frequency_axis
+from dsp_lab.spectrum import (
+    Spectrum,
+    amplitude_spectrum,
+    compute_spectrum,
+    frequency_axis,
+)
 
 
 @pytest.mark.parametrize(
@@ -488,3 +494,197 @@ def test_compute_spectrum_rejects_overflowing_coefficients():
     with np.errstate(all="raise"):
         with pytest.raises(FloatingPointError, match="FFT"):
             compute_spectrum(signal, sample_rate=48000)
+
+
+@pytest.mark.parametrize(
+    ("samples", "expected"),
+    [
+        ([0.0], [0.0]),
+        ([-0.75], [0.75]),
+        ([0.5, -0.5], [0.0, 0.5]),
+        ([0.25] * 4, [0.25, 0.0, 0.0]),
+        ([-0.5] * 5, [0.5, 0.0, 0.0]),
+        ([1.0, 2.0, 3.0, 4.0], [2.5, np.sqrt(2.0), 0.5]),
+        ([1.0, 0.0, 0.0, 0.0], [0.25, 0.5, 0.25]),
+        ([1.0, 0.0, 0.0], [1.0 / 3.0, 2.0 / 3.0]),
+        ([0.0] * 4, [0.0, 0.0, 0.0]),
+    ],
+)
+def test_amplitude_spectrum_known_values(samples, expected):
+    spectrum = compute_spectrum(
+        np.array(samples, dtype=np.float64),
+        sample_rate=48000,
+    )
+
+    np.testing.assert_allclose(
+        amplitude_spectrum(spectrum),
+        expected,
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+
+@pytest.mark.parametrize("num_samples", [1, 2, 3, 8, 9])
+@pytest.mark.parametrize("amplitude", [1.0, -0.5])
+def test_amplitude_spectrum_shifted_impulse(num_samples, amplitude):
+    signal = impulse(
+        sample_rate=48000,
+        num_samples=num_samples,
+        sample_index=num_samples - 1,
+        amplitude=amplitude,
+    )
+
+    expected = np.full(num_samples // 2 + 1, 2.0 * abs(amplitude) / num_samples)
+    expected[0] = abs(amplitude) / num_samples
+
+    if num_samples % 2 == 0:
+        expected[-1] = abs(amplitude) / num_samples
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_allclose(
+        amplitude_spectrum(spectrum),
+        expected,
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "bin_index"),
+    [(32, 3), (33, 16), (4800, 100)],
+)
+@pytest.mark.parametrize("amplitude", [0.125, 0.5, 2.0])
+@pytest.mark.parametrize("phase", [0.0, np.pi / 2])
+def test_amplitude_spectrum_bin_aligned_sine(num_samples, bin_index, amplitude, phase):
+    sample_rate = 48000
+
+    signal = sine(
+        frequency=bin_index * sample_rate / num_samples,
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+        amplitude=amplitude,
+        phase=phase,
+    )
+
+    expected = np.zeros(num_samples // 2 + 1, dtype=np.float64)
+    expected[bin_index] = amplitude
+
+    spectrum = compute_spectrum(signal, sample_rate=sample_rate)
+
+    np.testing.assert_allclose(
+        amplitude_spectrum(spectrum),
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("num_samples", [1, 8, 9])
+@pytest.mark.parametrize("channels", [None, 1, 2, 4])
+def test_amplitude_spectrum_result_contract(dtype, num_samples, channels):
+    shape = (num_samples,) if channels is None else (channels, num_samples)
+    spectrum = compute_spectrum(np.ones(shape, dtype=dtype), sample_rate=48000)
+
+    amplitudes = amplitude_spectrum(spectrum)
+
+    assert isinstance(amplitudes, np.ndarray)
+    assert amplitudes.dtype == np.float64
+    assert amplitudes.shape == spectrum.coefficients.shape
+    assert np.all(np.isfinite(amplitudes))
+    assert np.all(amplitudes >= 0.0)
+
+
+def test_amplitude_spectrum_measures_channels_independently():
+    signal = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 0.5, 0.0, 0.0],
+            [-0.5, -0.5, -0.5, -0.5],
+            [0.0, 0.0, 0.0, 0.0],
+        ]
+    )
+
+    expected = np.array(
+        [
+            [0.25, 0.5, 0.25],
+            [0.125, 0.25, 0.125],
+            [0.5, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+        ]
+    )
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        amplitude_spectrum(spectrum),
+        expected,
+    )
+
+
+def test_amplitude_spectrum_preserves_complex_coefficients():
+    spectrum = compute_spectrum(
+        np.array([1.0, 2.0, 3.0, 4.0]),
+        sample_rate=48000,
+    )
+    original = spectrum.coefficients.copy()
+
+    amplitudes = amplitude_spectrum(spectrum)
+    expected = amplitudes.copy()
+
+    assert not np.shares_memory(amplitudes, spectrum.coefficients)
+    amplitudes[:] = 0.0
+
+    np.testing.assert_array_equal(spectrum.coefficients, original)
+    np.testing.assert_array_equal(amplitude_spectrum(spectrum), expected)
+
+
+@pytest.mark.parametrize("value", [None, np.ones(3), 1.0, "spectrum"])
+def test_amplitude_spectrum_rejects_invalid_input_types(value):
+    with pytest.raises(TypeError, match="Spectrum"):
+        amplitude_spectrum(value)
+
+
+def test_amplitude_spectrum_supports_decibel_conversion():
+    spectrum = compute_spectrum(np.full(8, 0.5), sample_rate=48000)
+    amplitudes = amplitude_spectrum(spectrum)
+
+    with np.errstate(all="raise"):
+        levels = amplitude_to_db(amplitudes)
+
+    assert levels[0] == pytest.approx(-6.020599913279624)
+    assert np.all(np.isneginf(levels[1:]))
+
+
+def test_amplitude_spectrum_avoids_intermediate_magnitude_overflow():
+    amplitude = 0.4 * np.finfo(np.float64).max
+    signal = np.array([amplitude, -amplitude, -amplitude, amplitude])
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    with np.errstate(over="ignore"):
+        assert np.isinf(np.abs(spectrum.coefficients[1]))
+
+    with np.errstate(all="raise"):
+        result = amplitude_spectrum(spectrum)
+
+    expected = np.array([0.0, np.sqrt(2.0) * amplitude, 0.0])
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+
+def test_amplitude_spectrum_preserves_representable_subnormal_bin():
+    smallest = np.finfo(np.float64).smallest_subnormal
+    signal = np.array([smallest, 0.0, 0.0])
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    with np.errstate(all="raise"):
+        result = amplitude_spectrum(spectrum)
+
+    np.testing.assert_array_equal(result, [0.0, smallest])
