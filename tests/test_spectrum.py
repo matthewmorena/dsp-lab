@@ -3,7 +3,14 @@ from dataclasses import FrozenInstanceError
 import numpy as np
 import pytest
 
-from dsp_lab.metrics import amplitude_to_db
+from dsp_lab.metrics import (
+    amplitude_to_db,
+    crest_factor,
+    dc_offset,
+    peak_amplitude,
+    rms_amplitude,
+    signal_energy,
+)
 from dsp_lab.signals import impulse, sine
 from dsp_lab.spectrum import (
     Spectrum,
@@ -1311,4 +1318,179 @@ def test_harmonic_amplitudes_does_not_mutate_spectrum():
             max_harmonic=3,
         ),
         [0.25, 0.25, 0.25],
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("channels", [None, 1, 3])
+@pytest.mark.parametrize(
+    ("window", "num_samples"),
+    [
+        ("rectangular", 1),
+        ("rectangular", 2),
+        ("rectangular", 8),
+        ("rectangular", 9),
+        ("hann", 2),
+        ("hann", 8),
+        ("hann", 9),
+    ],
+)
+def test_spectral_and_time_domain_energy_agree(dtype, channels, window, num_samples):
+    signal = np.array(
+        [0.5, -0.25, 0.125, 1.0, -0.75, 0.25, 0.0, -0.5, 0.625],
+        dtype=dtype,
+    )[:num_samples]
+
+    if channels is not None:
+        signal = np.stack([signal, -0.5 * signal[::-1], np.zeros_like(signal)])[:channels]
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window=window,
+    )
+
+    weights = np.full(spectrum.coefficients.shape[-1], 2.0)
+    weights[0] = 1.0
+
+    if num_samples % 2 == 0:
+        weights[-1] = 1.0
+
+    spectral_energy = (
+        np.sum(
+            weights * np.abs(spectrum.coefficients) ** 2,
+            axis=-1,
+        )
+        / num_samples
+    )
+
+    reference = signal.astype(np.float64)
+
+    if window == "hann":
+        n = np.arange(num_samples, dtype=np.float64)
+        reference = reference * np.sin(np.pi * n / num_samples) ** 2
+
+    np.testing.assert_allclose(
+        spectral_energy,
+        signal_energy(reference),
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+    np.testing.assert_allclose(
+        spectrum.coefficients[..., 0].real / num_samples,
+        dc_offset(reference),
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+
+@pytest.mark.parametrize("drive", [0.5, 1.0, 2.0, 4.0])
+def test_spectral_measurements_describe_peak_matched_saturation(drive):
+    sample_rate = 48000
+    fundamental = 1000.0
+    amplitude = 0.5
+    num_samples = 4800
+
+    original = sine(
+        frequency=fundamental,
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+        amplitude=amplitude,
+    )
+
+    peak = peak_amplitude(original)
+    processed = peak * np.tanh(drive * original / peak) / np.tanh(drive)
+
+    original_spectrum = compute_spectrum(
+        original,
+        sample_rate=sample_rate,
+    )
+
+    processed_spectrum = compute_spectrum(
+        processed,
+        sample_rate=sample_rate,
+    )
+
+    original_harmonics = harmonic_amplitudes(
+        original_spectrum,
+        fundamental_frequency=fundamental,
+        max_harmonic=9,
+    )
+
+    processed_harmonics = harmonic_amplitudes(
+        processed_spectrum,
+        fundamental_frequency=fundamental,
+        max_harmonic=9,
+    )
+
+    expected_original = np.zeros(9)
+    expected_original[0] = amplitude
+
+    np.testing.assert_allclose(
+        original_harmonics,
+        expected_original,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+    assert peak_amplitude(processed) == pytest.approx(peak, rel=1e-12)
+    assert rms_amplitude(processed) > rms_amplitude(original)
+    assert crest_factor(processed, unit="db") < crest_factor(original, unit="db")
+
+    assert processed_harmonics[2] > 1e-3
+
+    np.testing.assert_allclose(
+        processed_harmonics[1::2],
+        0.0,
+        rtol=0.0,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("quadratic_gain", [-0.5, 0.5, 1.0])
+def test_quadratic_transform_produces_expected_dc_and_second_harmonic(quadratic_gain):
+    sample_rate = 48000
+    fundamental = 1000.0
+    amplitude = 0.5
+    num_samples = 4800
+
+    original = sine(
+        frequency=fundamental,
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+        amplitude=amplitude,
+    )
+
+    processed = original + quadratic_gain * original**2
+    expected_dc = quadratic_gain * amplitude**2 / 2.0
+
+    spectrum = compute_spectrum(
+        processed,
+        sample_rate=sample_rate,
+    )
+
+    harmonics = harmonic_amplitudes(
+        spectrum,
+        fundamental_frequency=fundamental,
+        max_harmonic=5,
+    )
+
+    assert dc_offset(processed) == pytest.approx(
+        expected_dc,
+        rel=1e-12,
+        abs=1e-12,
+    )
+
+    assert amplitude_spectrum(spectrum)[0] == pytest.approx(
+        abs(expected_dc),
+        rel=1e-12,
+        abs=1e-12,
+    )
+
+    np.testing.assert_allclose(
+        harmonics,
+        [amplitude, abs(expected_dc), 0.0, 0.0, 0.0],
+        rtol=1e-12,
+        atol=1e-12,
     )
