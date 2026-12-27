@@ -6,6 +6,8 @@ from numbers import Integral, Real
 import numpy as np
 from numpy.typing import NDArray
 
+from dsp_lab._validation import _validate_positive_integer
+
 
 def _validate_finite_real(value: Real, *, name: str) -> float:
     """Validate and convert a finite real-valued parameter."""
@@ -32,30 +34,20 @@ def _resolve_num_samples(
     Duration-based lengths are rounded to the nearest sample
     using Python's ties-to-even rounding convention.
     """
-    if isinstance(sample_rate, (bool, np.bool_)) or not isinstance(sample_rate, Integral):
-        raise TypeError("sample_rate must be an integer")
-
-    if sample_rate <= 0:
-        raise ValueError("sample_rate must be positive")
+    sample_rate = _validate_positive_integer(sample_rate, name="sample_rate")
 
     if (duration is None) == (num_samples is None):
         raise ValueError("exactly one of duration or num_samples must be provided")
 
     if num_samples is not None:
-        if isinstance(num_samples, (bool, np.bool_)) or not isinstance(num_samples, Integral):
-            raise TypeError("num_samples must be an integer")
-
-        if num_samples <= 0:
-            raise ValueError("num_samples must be positive")
-
-        return int(num_samples)
+        return _validate_positive_integer(num_samples, name="num_samples")
 
     duration = _validate_finite_real(duration, name="duration")
 
     if duration <= 0.0:
         raise ValueError("duration must be positive")
 
-    sample_count = duration * int(sample_rate)
+    sample_count = duration * sample_rate
 
     if not math.isfinite(sample_count):
         raise ValueError("duration and sample_rate produce a nonfinite sample count")

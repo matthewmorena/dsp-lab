@@ -96,9 +96,46 @@ experimentation and numerical validation.
 
 ## M003 — Spectral and Harmonic Analysis
 
-**Status:** Planned
+**Status:** Completed
 
-Establish consistent FFT conventions, spectral normalization, frequency analysis, and harmonic measurements.
+Establish consistent FFT conventions, spectral normalization, frequency coordinates, and harmonic amplitude measurements.
+
+### Scope
+
+- [x] Define and document [spectral conventions](spectral_conventions.md).
+- [x] Establish shared input validation and one-sided frequency coordinates.
+- [x] Implement the structured spectrum result with analysis metadata.
+- [x] Implement one-sided unnormalized complex FFT.
+- [x] Implement normalized linear amplitude spectra, including DC, Nyquist, and odd-length handling.
+- [x] Implement rectangular and periodic Hann windowing and coherent-gain correction.
+- [x] Implement bin-aligned harmonic amplitude measurements for a known fundamental.
+- [x] Validate analytical spectra, channel behavior, phase information, and numerical edge cases.
+- [x] Validate time-domain and frequency-domain consistency using Parseval's identity.
+- [x] Demonstrate harmonic measurements in a controlled nonlinear processing comparison.
+- [x] Document [public spectral APIs and usage examples](api/spectrum.md).
+
+### Acceptance Criteria
+
+- Frequency coordinates and FFT coefficients follow the documented conventions for even and odd observation lengths.
+- Mono and multichannel inputs retain their dimensionality and channel order; frequency is the last axis.
+- The spectrum result retains the original sample count, sample rate, window identity, and window sum; derived coordinates remain consistent with that metadata.
+- Complex128 coefficients and float64 measurements follow the documented precision, nonmutation, validation, and overflow policies.
+- Normalized amplitudes correctly recover analytically predictable bin-aligned reference components with supported windows, including the distinct DC and Nyquist scaling rules.
+- Harmonic measurements return the requested orders at validated bin-aligned frequencies, reject unsupported windows and off-bin or out-of-band requests, and preserve independent channel results.
+- Parseval consistency and controlled nonlinear comparisons connect spectral analysis to the earlier signal generation and measurement modules.
+- Automated tests, linting, formatting, package builds, and CI checks pass.
+
+### Out of Scope
+
+- Zero-padding and inverse FFT or signal reconstruction APIs.
+- Additional windows and arbitrary user-supplied window arrays.
+- Dedicated phase and phase unwrapping APIs.
+- Automatic fundamental detection, off-bin amplitude estimation, interpolation, and harmonic band integration.
+- Power spectra, power spectral density, and time-frequency analysis.
+- Total harmonic distortion, THD+N, intermodulation distortion, and aliasing measurements.
+- Visualization and plotting.
+- Perceptual loudness and true peak.
+- Reusable nonlinear processing algorithms.
 
 ## M004 — Visualization
 
