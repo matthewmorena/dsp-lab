@@ -3,7 +3,8 @@ from dataclasses import FrozenInstanceError
 import numpy as np
 import pytest
 
-from dsp_lab.spectrum import Spectrum, frequency_axis
+from dsp_lab.signals import impulse, sine
+from dsp_lab.spectrum import Spectrum, compute_spectrum, frequency_axis
 
 
 @pytest.mark.parametrize(
@@ -245,3 +246,245 @@ def test_spectrum_frequency_arrays_are_independent():
         spectrum.frequencies,
         [0.0, 2.0, 4.0],
     )
+
+
+def test_compute_spectrum_known_complex_coefficients():
+    signal = np.array([1.0, 2.0, 3.0, 4.0])
+
+    spectrum = compute_spectrum(signal, sample_rate=8)
+
+    np.testing.assert_allclose(
+        spectrum.coefficients,
+        np.array([10.0, -2.0 + 2.0j, -2.0]),
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+    np.testing.assert_array_equal(
+        spectrum.frequencies,
+        [0.0, 2.0, 4.0],
+    )
+
+
+@pytest.mark.parametrize("num_samples", [1, 8, 9])
+@pytest.mark.parametrize("amplitude", [0.0, 0.75, -0.5])
+def test_compute_spectrum_constant_signal(num_samples, amplitude):
+    signal = np.full(num_samples, amplitude, dtype=np.float64)
+
+    expected = np.zeros(num_samples // 2 + 1, dtype=np.complex128)
+    expected[0] = num_samples * amplitude
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_allclose(
+        spectrum.coefficients,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "sample_index"),
+    [(1, 0), (8, 0), (8, 1), (9, 0), (9, 2), (9, 8)],
+)
+@pytest.mark.parametrize("amplitude", [1.0, -0.5])
+def test_compute_spectrum_impulse(num_samples, sample_index, amplitude):
+    signal = impulse(
+        sample_rate=48000,
+        num_samples=num_samples,
+        sample_index=sample_index,
+        amplitude=amplitude,
+    )
+
+    bins = np.arange(num_samples // 2 + 1)
+    expected = amplitude * np.exp(-2j * np.pi * bins * sample_index / num_samples)
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_allclose(
+        spectrum.coefficients,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "bin_index"),
+    [(32, 3), (33, 3), (33, 16)],
+)
+@pytest.mark.parametrize("phase", [0.0, np.pi / 2, -np.pi / 4])
+def test_compute_spectrum_bin_aligned_sine(num_samples, bin_index, phase):
+    sample_rate = 48000
+    amplitude = 0.75
+    frequency = bin_index * sample_rate / num_samples
+
+    signal = sine(
+        frequency=frequency,
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+        amplitude=amplitude,
+        phase=phase,
+    )
+
+    expected = np.zeros(num_samples // 2 + 1, dtype=np.complex128)
+    expected[bin_index] = -1j * num_samples * amplitude / 2 * np.exp(1j * phase)
+
+    spectrum = compute_spectrum(signal, sample_rate=sample_rate)
+
+    np.testing.assert_allclose(
+        spectrum.coefficients,
+        expected,
+        rtol=1e-12,
+        atol=1e-11,
+    )
+
+
+def test_compute_spectrum_nyquist_sequence():
+    signal = np.array([0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5, -0.5])
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        spectrum.coefficients,
+        np.array([0.0, 0.0, 0.0, 0.0, 4.0]),
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("num_samples", [1, 8, 9])
+@pytest.mark.parametrize("channels", [None, 1, 2, 4])
+def test_compute_spectrum_result_contract(dtype, num_samples, channels):
+    signal_shape = (num_samples,) if channels is None else (channels, num_samples)
+    signal = np.ones(signal_shape, dtype=dtype)
+    original = signal.copy()
+
+    spectrum = compute_spectrum(signal, sample_rate=np.int64(48000))
+
+    bin_count = num_samples // 2 + 1
+    expected_shape = (bin_count,) if channels is None else (channels, bin_count)
+
+    assert isinstance(spectrum, Spectrum)
+    assert spectrum.coefficients.shape == expected_shape
+    assert spectrum.coefficients.dtype == np.complex128
+    assert not spectrum.coefficients.flags.writeable
+    assert spectrum.sample_rate == 48000
+    assert type(spectrum.sample_rate) is int
+    assert spectrum.num_samples == num_samples
+    assert spectrum.window == "rectangular"
+    assert spectrum.window_sum == float(num_samples)
+    assert spectrum.coherent_gain == 1.0
+
+    np.testing.assert_array_equal(signal, original)
+    assert signal.dtype == dtype
+
+
+def test_compute_spectrum_measures_channels_independently():
+    signal = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0],
+            [1.0, 1.0, 1.0, 1.0],
+        ]
+    )
+
+    expected = np.array(
+        [
+            [1.0, 1.0, 1.0],
+            [1.0, -1j, -1.0],
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+        ],
+        dtype=np.complex128,
+    )
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_allclose(
+        spectrum.coefficients,
+        expected,
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+
+def test_compute_spectrum_is_snapshot_of_signal():
+    signal = np.array([1.0, 0.0, 0.0, 0.0])
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    signal[:] = 0.0
+
+    np.testing.assert_array_equal(
+        spectrum.coefficients,
+        np.ones(3, dtype=np.complex128),
+    )
+
+
+def test_compute_spectrum_accepts_read_only_noncontiguous_signal():
+    signal = np.arange(32, dtype=np.float64).reshape(2, 16)[:, ::2]
+    expected = compute_spectrum(signal.copy(), sample_rate=48000)
+
+    assert not signal.flags.c_contiguous
+    signal.setflags(write=False)
+
+    result = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        result.coefficients,
+        expected.coefficients,
+    )
+
+
+@pytest.mark.parametrize(
+    ("signal", "exception", "message"),
+    [
+        ([1.0], TypeError, "NumPy array"),
+        (np.array([1, 2]), TypeError, "dtype"),
+        (np.ma.array([1.0], mask=[True]), TypeError, "masked"),
+        (np.ones((1, 1, 1)), ValueError, "dimensions"),
+        (np.empty((2, 0)), ValueError, "empty"),
+        (np.array([1.0, np.nan]), ValueError, "finite"),
+        (np.array([[1.0], [np.inf]]), ValueError, "finite"),
+    ],
+)
+def test_compute_spectrum_rejects_invalid_signal(signal, exception, message):
+    with pytest.raises(exception, match=message):
+        compute_spectrum(signal, sample_rate=48000)
+
+
+@pytest.mark.parametrize(
+    ("sample_rate", "exception"),
+    [
+        (0, ValueError),
+        (48000.0, TypeError),
+        (True, TypeError),
+        (10**400, FloatingPointError),
+    ],
+)
+def test_compute_spectrum_rejects_invalid_sample_rate(sample_rate, exception):
+    with pytest.raises(exception, match="sample_rate"):
+        compute_spectrum(np.ones(8), sample_rate=sample_rate)
+
+
+@pytest.mark.parametrize("amplitude", [1e-300, 1e300])
+def test_compute_spectrum_handles_representable_extreme_amplitudes(amplitude):
+    signal = np.array([amplitude, 0.0, 0.0, 0.0])
+
+    with np.errstate(all="raise"):
+        spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        spectrum.coefficients,
+        np.full(3, amplitude, dtype=np.complex128),
+    )
+
+
+def test_compute_spectrum_rejects_overflowing_coefficients():
+    signal = np.full((2, 8), 0.5)
+    signal[1, :] = np.finfo(np.float64).max
+
+    with np.errstate(all="raise"):
+        with pytest.raises(FloatingPointError, match="FFT"):
+            compute_spectrum(signal, sample_rate=48000)

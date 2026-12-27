@@ -6,7 +6,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
-from dsp_lab._validation import _validate_positive_integer
+from dsp_lab._validation import _validate_positive_integer, _validate_signal
 
 
 def _validate_spectral_sample_rate(sample_rate: object) -> int:
@@ -77,3 +77,36 @@ class Spectrum:
     def coherent_gain(self) -> float:
         """Return the arithmetic mean of the analysis window."""
         return self.window_sum / self.num_samples
+
+
+def compute_spectrum(
+    signal: NDArray,
+    *,
+    sample_rate: int,
+) -> Spectrum:
+    """Compute an unnormalized one-sided FFT independently per channel.
+
+    The input is treated as a rectangular (unweighted) observation.
+    The returned Spectrum retains the complex coefficients and metadata.
+    """
+    samples = _validate_signal(signal)
+    rate = _validate_spectral_sample_rate(sample_rate)
+    count = samples.shape[-1]
+
+    with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+        coefficients = np.fft.rfft(
+            samples,
+            axis=-1,
+            norm="backward",
+        )
+
+    if not np.all(np.isfinite(coefficients)):
+        raise FloatingPointError("FFT produced nonfinite coefficients")
+
+    return Spectrum(
+        coefficients=coefficients,
+        sample_rate=rate,
+        num_samples=count,
+        window="rectangular",
+        window_sum=float(count),
+    )
