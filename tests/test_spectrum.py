@@ -7,6 +7,7 @@ from dsp_lab.metrics import amplitude_to_db
 from dsp_lab.signals import impulse, sine
 from dsp_lab.spectrum import (
     Spectrum,
+    _periodic_hann,
     amplitude_spectrum,
     compute_spectrum,
     frequency_axis,
@@ -359,17 +360,32 @@ def test_compute_spectrum_nyquist_sequence():
 
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
-@pytest.mark.parametrize("num_samples", [1, 8, 9])
+@pytest.mark.parametrize(
+    ("window", "num_samples"),
+    [
+        ("rectangular", 1),
+        ("rectangular", 8),
+        ("rectangular", 9),
+        ("hann", 2),
+        ("hann", 8),
+        ("hann", 9),
+    ],
+)
 @pytest.mark.parametrize("channels", [None, 1, 2, 4])
-def test_compute_spectrum_result_contract(dtype, num_samples, channels):
+def test_compute_spectrum_result_contract(dtype, window, num_samples, channels):
     signal_shape = (num_samples,) if channels is None else (channels, num_samples)
     signal = np.ones(signal_shape, dtype=dtype)
     original = signal.copy()
 
-    spectrum = compute_spectrum(signal, sample_rate=np.int64(48000))
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=np.int64(48000),
+        window=window,
+    )
 
     bin_count = num_samples // 2 + 1
     expected_shape = (bin_count,) if channels is None else (channels, bin_count)
+    expected_gain = 1.0 if window == "rectangular" else 0.5
 
     assert isinstance(spectrum, Spectrum)
     assert spectrum.coefficients.shape == expected_shape
@@ -378,9 +394,10 @@ def test_compute_spectrum_result_contract(dtype, num_samples, channels):
     assert spectrum.sample_rate == 48000
     assert type(spectrum.sample_rate) is int
     assert spectrum.num_samples == num_samples
-    assert spectrum.window == "rectangular"
-    assert spectrum.window_sum == float(num_samples)
-    assert spectrum.coherent_gain == 1.0
+    assert spectrum.window == window
+    assert type(spectrum.window_sum) is float
+    assert spectrum.window_sum == pytest.approx(num_samples * expected_gain)
+    assert spectrum.coherent_gain == pytest.approx(expected_gain)
 
     np.testing.assert_array_equal(signal, original)
     assert signal.dtype == dtype
@@ -428,14 +445,23 @@ def test_compute_spectrum_is_snapshot_of_signal():
     )
 
 
-def test_compute_spectrum_accepts_read_only_noncontiguous_signal():
+@pytest.mark.parametrize("window", ["rectangular", "hann"])
+def test_compute_spectrum_accepts_read_only_noncontiguous_signal(window):
     signal = np.arange(32, dtype=np.float64).reshape(2, 16)[:, ::2]
-    expected = compute_spectrum(signal.copy(), sample_rate=48000)
+    expected = compute_spectrum(
+        signal.copy(),
+        sample_rate=48000,
+        window=window,
+    )
 
     assert not signal.flags.c_contiguous
     signal.setflags(write=False)
 
-    result = compute_spectrum(signal, sample_rate=48000)
+    result = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window=window,
+    )
 
     np.testing.assert_array_equal(
         result.coefficients,
@@ -688,3 +714,262 @@ def test_amplitude_spectrum_preserves_representable_subnormal_bin():
         result = amplitude_spectrum(spectrum)
 
     np.testing.assert_array_equal(result, [0.0, smallest])
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "expected"),
+    [
+        (2, [0.0, 1.0]),
+        (3, [0.0, 0.75, 0.75]),
+        (4, [0.0, 0.5, 1.0, 0.5]),
+        (
+            5,
+            [
+                0.0,
+                (5.0 - np.sqrt(5.0)) / 8.0,
+                (5.0 + np.sqrt(5.0)) / 8.0,
+                (5.0 + np.sqrt(5.0)) / 8.0,
+                (5.0 - np.sqrt(5.0)) / 8.0,
+            ],
+        ),
+    ],
+)
+def test_periodic_hann_known_values(num_samples, expected):
+    window = _periodic_hann(num_samples)
+
+    assert window.shape == (num_samples,)
+    assert window.dtype == np.float64
+
+    np.testing.assert_allclose(
+        window,
+        expected,
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+
+@pytest.mark.parametrize("num_samples", [2, 3, 8, 9, 1024, 1025])
+def test_periodic_hann_coherent_gain(num_samples):
+    window = _periodic_hann(num_samples)
+
+    assert np.all((window >= 0.0) & (window <= 1.0))
+    assert window[0] == 0.0
+    assert window[-1] > 0.0
+
+    assert np.sum(window) == pytest.approx(
+        num_samples / 2.0,
+        rel=1e-12,
+    )
+
+
+def test_compute_spectrum_default_window_is_rectangular():
+    signal = np.array([1.0, 2.0, 3.0, 4.0])
+
+    default = compute_spectrum(signal, sample_rate=48000)
+    explicit = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window="rectangular",
+    )
+
+    np.testing.assert_array_equal(
+        default.coefficients,
+        explicit.coefficients,
+    )
+
+    assert default.window == explicit.window == "rectangular"
+    assert default.window_sum == explicit.window_sum == 4.0
+
+
+@pytest.mark.parametrize("num_samples", [2, 3, 4, 5, 8, 9])
+@pytest.mark.parametrize("amplitude", [0.5, -0.5])
+def test_compute_spectrum_hann_constant_signal(num_samples, amplitude):
+    signal = np.full(num_samples, amplitude)
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window="hann",
+    )
+
+    expected = np.zeros(
+        num_samples // 2 + 1,
+        dtype=np.complex128,
+    )
+
+    expected[0] = amplitude * num_samples / 2.0
+
+    if num_samples == 2:
+        expected[1] = -amplitude
+    else:
+        expected[1] = -amplitude * num_samples / 4.0
+
+    np.testing.assert_allclose(
+        spectrum.coefficients,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+def test_compute_spectrum_hann_measures_channels_independently():
+    signal = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 0.0],
+        ]
+    )
+
+    expected = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [0.5, -0.5j, -0.5],
+            [1.0, -1.0, 1.0],
+            [0.0, 0.0, 0.0],
+        ],
+        dtype=np.complex128,
+    )
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window="hann",
+    )
+
+    np.testing.assert_allclose(
+        spectrum.coefficients,
+        expected,
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+
+@pytest.mark.parametrize("window", [None, 1, True, np.array(["hann"])])
+def test_compute_spectrum_rejects_nonstring_window(window):
+    with pytest.raises(TypeError, match="window"):
+        compute_spectrum(
+            np.ones(8),
+            sample_rate=48000,
+            window=window,
+        )
+
+
+@pytest.mark.parametrize("window", ["", "Hann", "hanning", "blackman"])
+def test_compute_spectrum_rejects_unsupported_window(window):
+    with pytest.raises(ValueError, match="window"):
+        compute_spectrum(
+            np.ones(8),
+            sample_rate=48000,
+            window=window,
+        )
+
+
+def test_compute_spectrum_rejects_single_sample_hann():
+    with pytest.raises(ValueError, match="at least two samples"):
+        compute_spectrum(
+            np.ones(1),
+            sample_rate=48000,
+            window="hann",
+        )
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "bin_index"),
+    [(32, 3), (33, 3), (4800, 100)],
+)
+@pytest.mark.parametrize("amplitude", [0.125, 0.5, 2.0])
+@pytest.mark.parametrize("phase", [0.0, np.pi / 2])
+def test_amplitude_spectrum_hann_bin_aligned_sine(num_samples, bin_index, amplitude, phase):
+    sample_rate = 48000
+
+    signal = sine(
+        frequency=bin_index * sample_rate / num_samples,
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+        amplitude=amplitude,
+        phase=phase,
+    )
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=sample_rate,
+        window="hann",
+    )
+
+    expected = np.zeros(
+        num_samples // 2 + 1,
+        dtype=np.float64,
+    )
+
+    expected[bin_index - 1] = amplitude / 2.0
+    expected[bin_index] = amplitude
+    expected[bin_index + 1] = amplitude / 2.0
+
+    np.testing.assert_allclose(
+        amplitude_spectrum(spectrum),
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+def test_amplitude_spectrum_hann_nyquist_sequence():
+    signal = np.array([0.5, -0.5] * 4)
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window="hann",
+    )
+
+    np.testing.assert_allclose(
+        amplitude_spectrum(spectrum),
+        [0.0, 0.0, 0.0, 0.5, 0.5],
+        rtol=1e-12,
+        atol=1e-15,
+    )
+
+
+def test_hann_reduces_distant_leakage_for_off_bin_sine():
+    sample_rate = 48000
+    num_samples = 128
+
+    signal = sine(
+        frequency=5.5 * sample_rate / num_samples,
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+    )
+
+    rectangular = amplitude_spectrum(
+        compute_spectrum(
+            signal,
+            sample_rate=sample_rate,
+            window="rectangular",
+        )
+    )
+
+    hann = amplitude_spectrum(
+        compute_spectrum(
+            signal,
+            sample_rate=sample_rate,
+            window="hann",
+        )
+    )
+
+    assert np.max(hann[20:]) < np.max(rectangular[20:])
+
+
+def test_amplitude_spectrum_rejects_final_overflow():
+    amplitude = 0.8 * np.finfo(np.float64).max
+    signal = np.array([0.0, -amplitude, amplitude, amplitude])
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window="hann",
+    )
+
+    with pytest.raises(FloatingPointError):
+        amplitude_spectrum(spectrum)

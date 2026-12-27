@@ -79,19 +79,45 @@ class Spectrum:
         return self.window_sum / self.num_samples
 
 
+def _periodic_hann(num_samples: int) -> NDArray[np.float64]:
+    """Generate a periodic Hann window in double precision."""
+    if num_samples < 2:
+        raise ValueError("Hann window requires at least two samples")
+
+    n = np.arange(num_samples, dtype=np.float64)
+
+    return 0.5 - 0.5 * np.cos(2.0 * np.pi * n / num_samples)
+
+
 def compute_spectrum(
     signal: NDArray,
     *,
     sample_rate: int,
+    window: Literal["rectangular", "hann"] = "rectangular",
 ) -> Spectrum:
     """Compute an unnormalized one-sided FFT independently per channel.
 
-    The input is treated as a rectangular (unweighted) observation.
+    The specified analysis window is applied before the transform.
     The returned Spectrum retains the complex coefficients and metadata.
     """
     samples = _validate_signal(signal)
     rate = _validate_spectral_sample_rate(sample_rate)
     count = samples.shape[-1]
+
+    if not isinstance(window, str):
+        raise TypeError("window must be a string")
+
+    if window not in ("rectangular", "hann"):
+        raise ValueError("window must be 'rectangular' or 'hann'")
+
+    if window == "hann":
+        weights = _periodic_hann(count)
+        window_sum = float(np.sum(weights))
+
+        with np.errstate(over="raise", invalid="raise", under="ignore"):
+            samples = samples * weights
+    else:
+        window_sum = float(count)
 
     with np.errstate(over="ignore", invalid="ignore", under="ignore"):
         coefficients = np.fft.rfft(
@@ -107,8 +133,8 @@ def compute_spectrum(
         coefficients=coefficients,
         sample_rate=rate,
         num_samples=count,
-        window="rectangular",
-        window_sum=float(count),
+        window=window,
+        window_sum=window_sum,
     )
 
 
