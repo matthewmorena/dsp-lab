@@ -96,23 +96,23 @@ experimentation and numerical validation.
 
 ## M003 — Spectral and Harmonic Analysis
 
-**Status:** In progress
+**Status:** Completed
 
 Establish consistent FFT conventions, spectral normalization, frequency coordinates, and harmonic amplitude measurements.
 
 ### Scope
 
 - [x] Define and document [spectral conventions](spectral_conventions.md).
-- [ ] Establish shared input validation and one-sided frequency coordinates.
-- [ ] Implement the structured spectrum result with analysis metadata.
-- [ ] Implement one-sided unnormalized complex FFT.
-- [ ] Implement normalized linear amplitude spectra, including DC, Nyquist, and odd-length handling.
-- [ ] Implement rectangular and periodic Hann windowing and coherent-gain correction.
-- [ ] Implement bin-aligned harmonic amplitude measurements for a known fundamental.
-- [ ] Validate analytical spectra, channel behavior, phase information, and numerical edge cases.
-- [ ] Validate time-domain and frequency-domain consistency using Parseval's identity.
-- [ ] Demonstrate harmonic measurements in a controlled nonlinear processing comparison.
-- [ ] Document public APIs and usage examples.
+- [x] Establish shared input validation and one-sided frequency coordinates.
+- [x] Implement the structured spectrum result with analysis metadata.
+- [x] Implement one-sided unnormalized complex FFT.
+- [x] Implement normalized linear amplitude spectra, including DC, Nyquist, and odd-length handling.
+- [x] Implement rectangular and periodic Hann windowing and coherent-gain correction.
+- [x] Implement bin-aligned harmonic amplitude measurements for a known fundamental.
+- [x] Validate analytical spectra, channel behavior, phase information, and numerical edge cases.
+- [x] Validate time-domain and frequency-domain consistency using Parseval's identity.
+- [x] Demonstrate harmonic measurements in a controlled nonlinear processing comparison.
+- [x] Document [public spectral APIs and usage examples](api/spectrum.md).
 
 ### Acceptance Criteria
 

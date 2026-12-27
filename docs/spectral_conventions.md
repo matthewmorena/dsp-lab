@@ -6,7 +6,7 @@ The initial API prioritizes mathematically interpretable, reproducible measureme
 
 ## 1. Scope
 
-The planned `dsp_lab.spectrum` module provides:
+The `dsp_lab.spectrum` module provides:
 
 | Public interface | Purpose |
 | --- | --- |
@@ -75,14 +75,14 @@ The original sample count must be retained: both an eight-sample and a nine-samp
 
 ## 4. Complex Spectrum Representation
 
-Use NumPy's real FFT as the numerical primitive. For windowed real samples, the forward DFT convention is:
+The implementation uses NumPy's real FFT as the numerical primitive (`np.fft.rfft(..., axis=-1, norm="backward")`). For windowed real samples, the forward DFT convention is:
 
 ```text
 xw[n] = x[n] * w[n]
 X[k] = sum(xw[n] * exp(-j * 2 * pi * k * n / N))
 ```
 
-The summation runs over the original observation from `n = 0` to `N - 1`. The forward transform is unnormalized; the sign in the exponent is negative. Compute independently along the last axis and retain only the nonnegative-frequency coefficients. Coefficients have dtype `complex128` and retain magnitude and phase.
+The summation runs over the original observation from `n = 0` to `N - 1`. The forward transform is unnormalized; the sign in the exponent is negative. The transform operates independently along the last axis and retains only the nonnegative-frequency coefficients. Coefficients have dtype `complex128` and retain magnitude and phase.
 
 ### Spectrum result
 
@@ -106,7 +106,7 @@ Derived properties:
 
 Frequency coordinates are derived from metadata rather than stored redundantly. Modifying a separately returned frequency array must not alter the analysis or subsequent frequency coordinates.
 
-The result is a snapshot: it does not share mutable input signal storage, and modifying the original input after analysis must not change the coefficients. Frozen fields prevent accidental metadata reassignment; the coefficient array is marked read-only to discourage accidental in-place edits. Neither mechanism is a guarantee of absolute immutability against deliberate manipulation.
+The result is a snapshot: it does not share mutable input signal storage, and modifying the original input after analysis must not change the coefficients. Frozen fields prevent accidental metadata reassignment; the coefficient array is marked read-only to discourage accidental in-place edits. Neither mechanism is a guarantee of absolute immutability against deliberate manipulation. The dataclass disables generated field-wise equality (`eq=False`); compare metadata and coefficient arrays explicitly when validating equivalent spectra.
 
 Instances returned by `compute_spectrum()` are the supported inputs to downstream spectrum functions. Direct construction of arbitrary `Spectrum` objects and modification of internal array flags are not supported workflows in M003. A custom signal container is not introduced.
 
@@ -134,7 +134,7 @@ W = sum(w[n]) = N / 2  (N >= 2, in exact arithmetic)
 Gc = W / N = 0.5
 ```
 
-Use the periodic definition, not the symmetric form with denominator `N - 1`. A one-sample periodic Hann observation is invalid because the defined window has zero sum.
+The implementation uses the periodic definition, not the symmetric form with denominator `N - 1`. A one-sample periodic Hann observation is invalid because the defined window has zero sum.
 
 The stored `window_sum` is the actual double-precision sum used for normalization. It must be positive and finite. The coherent gain is the arithmetic mean of the window.
 
@@ -238,19 +238,19 @@ Bin alignment establishes the measurement locations only. It cannot guarantee th
 
 ## 8. Numerical Precision and Stability
 
-Spectral calculations use double-precision arithmetic, with `complex128` coefficients and `float64` real-valued outputs. Validate finite inputs before the FFT and check the resulting complex coefficients for nonfinite real or imaginary parts.
+Spectral calculations use double-precision arithmetic, with `complex128` coefficients and `float64` real-valued outputs. The implementation validates finite inputs before the FFT and checks the resulting complex coefficients for nonfinite real or imaginary parts.
 
 An overflowing numeric conversion, raw coefficient, or required spectral output raises `FloatingPointError` rather than silently returning an unintended nonfinite result. An overflowing element in any channel fails the operation. FFT rounding errors and underflow are permitted.
 
-Unnormalized coefficients are a required part of the public result. They may overflow for unusually large finite inputs even when a normalized amplitude would be representable. The initial contract does not promise recovery from an unrepresentable raw transform.
+Unnormalized coefficients are a required part of the public result. They may overflow for unusually large finite inputs even when a normalized amplitude would be representable. The FFT implementation may also encounter intermediate overflow. The contract does not promise recovery from such numerical failures, even if the exact mathematical coefficients would be representable.
 
-When calculating amplitudes from representable coefficients, avoid unnecessary intermediate overflow, for example by scaling the complex components appropriately before calculating their magnitude. Exact representability and uniform relative accuracy are not guaranteed at extreme floating-point ranges.
+When calculating amplitudes from representable coefficients, the implementation divides the real and imaginary components by the appropriate window-sum divisor before computing their magnitude with `np.hypot()`. This avoids unnecessary intermediate overflow from taking the magnitude of the unscaled complex coefficient or doubling it before normalization. Exact representability and uniform relative accuracy are not guaranteed at extreme floating-point ranges.
 
 The module must not mutate input arrays, silently clip amplitudes, apply a numerical magnitude floor, or replace small valid coefficients with zero.
 
 ## 9. Validation Strategy
 
-Use analytically predictable signals, including the M001 generators and manually constructed arrays. Validate the following:
+The test suite uses analytically predictable signals, including the M001 generators and manually constructed arrays. It covers the following:
 
 - Frequency coordinate count, ordering, units, and endpoint handling for even and odd lengths, including a single sample.
 - Correct forward-transform sign and raw complex coefficients for analytically known signals. A unit impulse at sample zero gives unit complex coefficients at all retained bins; a shifted impulse tests phase.
@@ -276,15 +276,15 @@ For a rectangular window, `xw` equals the original input. For a Hann observation
 
 ### Controlled nonlinear comparison
 
-Extend the M002 peak-matched saturation experiment using a coherently sampled input. Compare the fundamental and selected harmonic amplitudes before and after processing, with a rectangular observation. Choose a fundamental and observation length that permit the requested harmonics below Nyquist.
+The integration tests extend the M002 peak-matched saturation experiment using a coherently sampled input. They compare the fundamental and selected harmonic amplitudes before and after processing, with a rectangular observation and all requested harmonics strictly below Nyquist.
 
 For an odd-symmetric, memoryless nonlinearity applied to a suitable symmetric sinusoid, the processed spectrum provides a controlled example of odd harmonic generation. Numerical residue, sampling, aliasing, and the chosen observation constrain interpretation. This example demonstrates the measurement workflow; it does not introduce a reusable saturation algorithm or promise an alias-free transform.
 
-Use analytical expectations and justified absolute and relative tolerances rather than interpreting nonzero floating-point residue as distortion.
+A complementary quadratic transformation of the same sinusoid validates the expected signed DC offset and second-harmonic amplitude. The tests use analytical expectations and justified absolute and relative tolerances rather than interpreting nonzero floating-point residue as distortion.
 
-## 10. Planned Public Interfaces and Evolution
+## 10. Public Interfaces and Evolution
 
-The initial interface names and parameter conventions are:
+The M003 public interface names and parameter conventions are:
 
 ```text
 frequency_axis(*, sample_rate: int, num_samples: int)
@@ -300,6 +300,6 @@ harmonic_amplitudes(spectrum: Spectrum, *, fundamental_frequency: float, max_har
     -> NDArray[float64]
 ```
 
-These are interface sketches for M003; the final callable signatures and usage examples will be documented in the API reference upon implementation. The shared conventions are the baseline contract.
+See the [Spectral Analysis API](api/spectrum.md) for the implemented callable signatures, parameter definitions, return values, and usage examples. These shared conventions define the contract.
 
 Future milestones may extend this representation with explicit FFT length, additional windows, power measurements, off-bin amplitude estimators, distortion metrics, and time-frequency analysis. Such changes must remain explicit, preserve existing conventions where practical, and be documented with corresponding tests.

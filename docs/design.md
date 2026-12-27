@@ -63,3 +63,11 @@ DSP Lab provides mathematically defined, channel-independent signal measurements
 The conventions governing measurement definitions, channel behavior, return types, amplitude level conversions, numerical stability, and undefined measurement results are defined in [Measurement Conventions](measurement_conventions.md).
 
 These conventions supplement the foundational signal representation contract and serve as the basis for subsequent measurement and analysis modules.
+
+## Foundational Spectral Conventions
+
+DSP Lab retains unnormalized one-sided complex FFT coefficients together with the metadata needed to interpret them. Normalized amplitude and harmonic measurements are derived from this representation without repeating the transform.
+
+The conventions governing frequency coordinates, window definitions, coherent gain, amplitude normalization, harmonic alignment, and numerical precision are defined in [Spectral Conventions](spectral_conventions.md).
+
+These conventions build on the foundational signal and measurement contracts, preserving channel independence and enabling consistent comparisons between time-domain and frequency-domain measurements.
