@@ -11,6 +11,7 @@ from dsp_lab.spectrum import (
     amplitude_spectrum,
     compute_spectrum,
     frequency_axis,
+    harmonic_amplitudes,
 )
 
 
@@ -973,3 +974,341 @@ def test_amplitude_spectrum_rejects_final_overflow():
 
     with pytest.raises(FloatingPointError):
         amplitude_spectrum(spectrum)
+
+
+def test_harmonic_amplitudes_known_components():
+    sample_rate = 48000
+    num_samples = 4800
+    fundamental = 1000.0
+
+    expected = np.array([0.5, 0.125, 0.0, 0.25, 0.0625])
+    signal = np.zeros(num_samples, dtype=np.float64)
+
+    for order, amplitude in enumerate(expected, start=1):
+        signal += sine(
+            frequency=order * fundamental,
+            sample_rate=sample_rate,
+            num_samples=num_samples,
+            amplitude=amplitude,
+            phase=0.17 * order,
+        )
+
+    spectrum = compute_spectrum(signal, sample_rate=sample_rate)
+
+    result = harmonic_amplitudes(
+        spectrum,
+        fundamental_frequency=np.float64(fundamental),
+        max_harmonic=np.int64(expected.size),
+    )
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+def test_harmonic_amplitudes_measure_channels_independently():
+    sample_rate = 48000
+    num_samples = 4800
+    fundamental = 1000.0
+
+    first = sine(fundamental, sample_rate=sample_rate, num_samples=num_samples)
+    second = sine(2 * fundamental, sample_rate=sample_rate, num_samples=num_samples)
+    third = sine(3 * fundamental, sample_rate=sample_rate, num_samples=num_samples)
+
+    signal = np.stack(
+        [
+            0.5 * first + 0.25 * third,
+            0.125 * second,
+            np.zeros(num_samples),
+        ]
+    )
+
+    expected = np.array(
+        [
+            [0.5, 0.0, 0.25],
+            [0.0, 0.125, 0.0],
+            [0.0, 0.0, 0.0],
+        ]
+    )
+
+    spectrum = compute_spectrum(signal, sample_rate=sample_rate)
+
+    result = harmonic_amplitudes(
+        spectrum,
+        fundamental_frequency=fundamental,
+        max_harmonic=3,
+    )
+
+    np.testing.assert_allclose(
+        result,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("channels", [None, 1, 2, 4])
+@pytest.mark.parametrize("max_harmonic", [1, 3])
+def test_harmonic_amplitudes_result_contract(dtype, channels, max_harmonic):
+    shape = (32,) if channels is None else (channels, 32)
+
+    spectrum = compute_spectrum(
+        np.ones(shape, dtype=dtype),
+        sample_rate=48000,
+    )
+
+    result = harmonic_amplitudes(
+        spectrum,
+        fundamental_frequency=3000.0,
+        max_harmonic=max_harmonic,
+    )
+
+    expected_shape = (max_harmonic,) if channels is None else (channels, max_harmonic)
+
+    assert isinstance(result, np.ndarray)
+    assert result.shape == expected_shape
+    assert result.dtype == np.float64
+
+    np.testing.assert_array_equal(
+        result,
+        np.zeros(expected_shape),
+    )
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "fundamental_bin", "max_harmonic"),
+    [(8, 1, 3), (9, 1, 4), (9, 4, 1), (8, 3, 1)],
+)
+def test_harmonic_amplitudes_accepts_highest_valid_bins(
+    num_samples,
+    fundamental_bin,
+    max_harmonic,
+):
+    sample_rate = 48000
+
+    signal = impulse(
+        sample_rate=sample_rate,
+        num_samples=num_samples,
+    )
+
+    spectrum = compute_spectrum(signal, sample_rate=sample_rate)
+
+    result = harmonic_amplitudes(
+        spectrum,
+        fundamental_frequency=fundamental_bin * sample_rate / num_samples,
+        max_harmonic=max_harmonic,
+    )
+
+    np.testing.assert_allclose(
+        result,
+        np.full(max_harmonic, 2.0 / num_samples),
+        rtol=1e-12,
+        atol=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    "frequency",
+    [np.nextafter(1000.0, 0.0), 1000.0, np.nextafter(1000.0, np.inf)],
+)
+def test_harmonic_amplitudes_accepts_bin_roundoff(frequency):
+    signal = sine(
+        1000.0,
+        sample_rate=48000,
+        num_samples=4800,
+        amplitude=0.5,
+    )
+
+    spectrum = compute_spectrum(signal, sample_rate=48000)
+
+    result = harmonic_amplitudes(
+        spectrum,
+        fundamental_frequency=frequency,
+        max_harmonic=1,
+    )
+
+    np.testing.assert_allclose(result, [0.5], rtol=1e-12, atol=0.0)
+
+
+@pytest.mark.parametrize("frequency", [1005.0, 1000.000001, 1e-20])
+def test_harmonic_amplitudes_rejects_off_bin_fundamental(frequency):
+    spectrum = compute_spectrum(
+        np.ones(4800),
+        sample_rate=48000,
+    )
+
+    with pytest.raises(ValueError, match="align"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=frequency,
+            max_harmonic=1,
+        )
+
+
+@pytest.mark.parametrize(
+    ("num_samples", "fundamental_bin", "max_harmonic"),
+    [(8, 1, 4), (9, 1, 5), (8, 2, 2), (9, 2, 3), (8, 1, 10**400)],
+)
+def test_harmonic_amplitudes_rejects_out_of_band_requests(
+    num_samples,
+    fundamental_bin,
+    max_harmonic,
+):
+    sample_rate = 48000
+
+    spectrum = compute_spectrum(
+        np.ones(num_samples),
+        sample_rate=sample_rate,
+    )
+
+    with pytest.raises(ValueError, match="Nyquist"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=fundamental_bin * sample_rate / num_samples,
+            max_harmonic=max_harmonic,
+        )
+
+
+@pytest.mark.parametrize(
+    "frequency",
+    [0.0, -1000.0, np.nan, np.inf, -np.inf, 24000.0, 25000.0],
+)
+def test_harmonic_amplitudes_rejects_invalid_fundamental_values(frequency):
+    spectrum = compute_spectrum(np.ones(4800), sample_rate=48000)
+
+    with pytest.raises(ValueError, match="fundamental_frequency"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=frequency,
+            max_harmonic=1,
+        )
+
+
+@pytest.mark.parametrize(
+    "frequency",
+    [None, True, np.bool_(False), "1000", 1j, np.array(1000)],
+)
+def test_harmonic_amplitudes_rejects_invalid_fundamental_types(frequency):
+    spectrum = compute_spectrum(np.ones(4800), sample_rate=48000)
+
+    with pytest.raises(TypeError, match="fundamental_frequency"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=frequency,
+            max_harmonic=1,
+        )
+
+
+def test_harmonic_amplitudes_rejects_unrepresentable_fundamental():
+    spectrum = compute_spectrum(np.ones(8), sample_rate=48000)
+
+    with pytest.raises(FloatingPointError, match="fundamental_frequency"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=10**400,
+            max_harmonic=1,
+        )
+
+
+@pytest.mark.skipif(
+    np.finfo(np.longdouble).max <= np.finfo(np.float64).max,
+    reason="longdouble does not have a wider range than float64",
+)
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_harmonic_amplitudes_rejects_extended_precision_overflow(sign):
+    spectrum = compute_spectrum(np.ones(8), sample_rate=48000)
+    frequency = sign * np.finfo(np.longdouble).max
+
+    with pytest.raises(FloatingPointError, match="fundamental_frequency"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=frequency,
+            max_harmonic=1,
+        )
+
+
+@pytest.mark.parametrize("max_harmonic", [0, -1, np.int64(-3)])
+def test_harmonic_amplitudes_rejects_nonpositive_harmonic_count(max_harmonic):
+    spectrum = compute_spectrum(np.ones(4800), sample_rate=48000)
+
+    with pytest.raises(ValueError, match="max_harmonic"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=1000.0,
+            max_harmonic=max_harmonic,
+        )
+
+
+@pytest.mark.parametrize(
+    "max_harmonic",
+    [None, True, np.bool_(True), 1.0, "3", np.array(3)],
+)
+def test_harmonic_amplitudes_rejects_invalid_harmonic_count_types(max_harmonic):
+    spectrum = compute_spectrum(np.ones(4800), sample_rate=48000)
+
+    with pytest.raises(TypeError, match="max_harmonic"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=1000.0,
+            max_harmonic=max_harmonic,
+        )
+
+
+@pytest.mark.parametrize("value", [None, np.ones(3), "spectrum"])
+def test_harmonic_amplitudes_rejects_invalid_spectrum_type(value):
+    with pytest.raises(TypeError, match="Spectrum"):
+        harmonic_amplitudes(
+            value,
+            fundamental_frequency=1000.0,
+            max_harmonic=3,
+        )
+
+
+def test_harmonic_amplitudes_rejects_hann_window():
+    spectrum = compute_spectrum(
+        np.ones(4800),
+        sample_rate=48000,
+        window="hann",
+    )
+
+    with pytest.raises(ValueError, match="rectangular"):
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=1000.0,
+            max_harmonic=3,
+        )
+
+
+def test_harmonic_amplitudes_does_not_mutate_spectrum():
+    spectrum = compute_spectrum(
+        np.array([1.0] + [0.0] * 7),
+        sample_rate=48000,
+    )
+
+    original = spectrum.coefficients.copy()
+
+    result = harmonic_amplitudes(
+        spectrum,
+        fundamental_frequency=6000.0,
+        max_harmonic=3,
+    )
+
+    result[:] = 0.0
+
+    np.testing.assert_array_equal(
+        spectrum.coefficients,
+        original,
+    )
+
+    np.testing.assert_array_equal(
+        harmonic_amplitudes(
+            spectrum,
+            fundamental_frequency=6000.0,
+            max_harmonic=3,
+        ),
+        [0.25, 0.25, 0.25],
+    )

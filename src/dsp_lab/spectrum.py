@@ -1,6 +1,8 @@
 """One-sided spectral and harmonic analysis utilities."""
 
+import math
 from dataclasses import dataclass
+from numbers import Real
 from typing import Literal
 
 import numpy as np
@@ -170,3 +172,66 @@ def amplitude_spectrum(spectrum: Spectrum) -> NDArray[np.float64]:
         result = np.hypot(real, imag)
 
     return result
+
+
+def _resolve_fundamental_bin(
+    spectrum: Spectrum,
+    fundamental_frequency: object,
+) -> int:
+    """Resolve a positive, bin-aligned fundamental frequency."""
+    if isinstance(fundamental_frequency, (bool, np.bool_)) or not isinstance(
+        fundamental_frequency, Real
+    ):
+        raise TypeError("fundamental_frequency must be a real number")
+
+    try:
+        frequency = float(fundamental_frequency)
+    except OverflowError as exc:
+        raise FloatingPointError("fundamental_frequency exceeds float64 range") from exc
+
+    if math.isinf(frequency) and fundamental_frequency != frequency:
+        raise FloatingPointError("fundamental_frequency exceeds float64 range")
+
+    if not math.isfinite(frequency):
+        raise ValueError("fundamental_frequency must be finite")
+
+    if not 0.0 < frequency < spectrum.sample_rate / 2:
+        raise ValueError("fundamental_frequency must be strictly between zero and Nyquist")
+
+    position = (frequency / spectrum.sample_rate) * spectrum.num_samples
+    bin_index = round(position)
+    tolerance = 8.0 * np.finfo(np.float64).eps * max(1.0, abs(position))
+
+    if bin_index < 1 or abs(position - bin_index) > tolerance:
+        raise ValueError("fundamental_frequency must align with a positive FFT bin")
+
+    return bin_index
+
+
+def harmonic_amplitudes(
+    spectrum: Spectrum,
+    *,
+    fundamental_frequency: float,
+    max_harmonic: int,
+) -> NDArray[np.float64]:
+    """Measure normalized amplitudes at bin-aligned harmonic frequencies.
+
+    The fundamental is harmonic order one. All requested orders
+    must lie strictly below Nyquist. Only rectangular spectra
+    are supported.
+    """
+    if not isinstance(spectrum, Spectrum):
+        raise TypeError("spectrum must be a Spectrum")
+
+    if spectrum.window != "rectangular":
+        raise ValueError("harmonic measurements require a rectangular window")
+
+    count = _validate_positive_integer(max_harmonic, name="max_harmonic")
+    fundamental_bin = _resolve_fundamental_bin(spectrum, fundamental_frequency)
+
+    if 2 * count * fundamental_bin >= spectrum.num_samples:
+        raise ValueError("all requested harmonics must lie strictly below Nyquist")
+
+    indices = fundamental_bin * np.arange(1, count + 1, dtype=np.intp)
+
+    return amplitude_spectrum(spectrum)[..., indices]
