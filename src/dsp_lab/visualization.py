@@ -1,12 +1,18 @@
 """Visualization utilities for audio DSP experimentation."""
 
+import math
+from numbers import Real
+from typing import Literal
+
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 from numpy.typing import NDArray
 
 from dsp_lab._validation import _validate_signal
+from dsp_lab.metrics import amplitude_to_db
 from dsp_lab.signals import time_axis
+from dsp_lab.spectrum import Spectrum, amplitude_spectrum
 
 
 def _resolve_axes(ax: Axes | None) -> Axes:
@@ -17,6 +23,32 @@ def _resolve_axes(ax: Axes | None) -> Axes:
         raise TypeError("ax must be a Matplotlib Axes or None")
 
     return ax
+
+
+def _plot_channel_traces(
+    coordinates: NDArray[np.float64],
+    values: NDArray[np.float64],
+    *,
+    ax: Axes,
+) -> None:
+    """Plot independent channels against shared coordinates."""
+    channels = np.atleast_2d(values)
+    num_channels = channels.shape[0]
+
+    marker = "o" if coordinates.size == 1 else None
+
+    for index, channel in enumerate(channels, start=1):
+        label = f"Channel {index}" if num_channels > 1 else None
+
+        ax.plot(
+            coordinates,
+            channel,
+            label=label,
+            marker=marker,
+        )
+
+    if num_channels > 1:
+        ax.legend()
 
 
 def plot_waveform(
@@ -49,28 +81,98 @@ def plot_waveform(
     """
     samples = _validate_signal(signal)
 
-    num_samples = samples.shape[-1]
     times = time_axis(
         sample_rate=sample_rate,
-        num_samples=num_samples,
+        num_samples=samples.shape[-1],
     )
-
-    channels = np.atleast_2d(samples)
-    num_channels = channels.shape[0]
 
     ax = _resolve_axes(ax)
 
-    marker = "o" if num_samples == 1 else None
-
-    for index, channel in enumerate(channels, start=1):
-        label = f"Channel {index}" if num_channels > 1 else None
-
-        ax.plot(times, channel, label=label, marker=marker)
+    _plot_channel_traces(times, samples, ax=ax)
 
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Amplitude (linear)")
 
-    if num_channels > 1:
-        ax.legend()
+    return ax
+
+
+def _validate_db_floor(value: Real) -> float:
+    """Validate and convert a finite decibel display floor."""
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real):
+        raise TypeError("db_floor must be a real number")
+
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise FloatingPointError("db_floor exceeds float64 range") from exc
+
+    if math.isinf(result) and value != result:
+        raise FloatingPointError("db_floor exceeds float64 range")
+
+    if not math.isfinite(result):
+        raise ValueError("db_floor must be finite")
+
+    return result
+
+
+def plot_amplitude_spectrum(
+    spectrum: Spectrum,
+    *,
+    unit: Literal["linear", "db"] = "linear",
+    db_floor: Real = -120.0,
+    ax: Axes | None = None,
+) -> Axes:
+    """Plot normalized one-sided spectral amplitudes.
+
+    Parameters
+    ----------
+    spectrum : Spectrum
+        Existing spectral analysis result.
+    unit : {"linear", "db"}, optional
+        Display amplitudes in linear or decibel units.
+    db_floor : real number, optional
+        Minimum displayed decibel level. Applied only when
+        unit is "db".
+    ax : Axes or None, optional
+        Existing axes on which to plot. If None, a new figure
+        and axes are created.
+
+    Returns
+    -------
+    Axes
+        The axes containing the amplitude spectrum traces.
+
+    Notes
+    -----
+    The decibel display floor affects only plotted values.
+    The underlying spectral measurements are not modified.
+    """
+    if not isinstance(unit, str):
+        raise TypeError("unit must be a string")
+
+    if unit not in ("linear", "db"):
+        raise ValueError("unit must be 'linear' or 'db'")
+
+    floor = _validate_db_floor(db_floor)
+
+    amplitudes = amplitude_spectrum(spectrum)
+    frequencies = spectrum.frequencies
+
+    if unit == "db":
+        values = np.maximum(
+            amplitude_to_db(amplitudes),
+            floor,
+        )
+        ylabel = "Peak amplitude (dBFS)"
+    else:
+        values = amplitudes
+        ylabel = "Peak amplitude (linear)"
+
+    ax = _resolve_axes(ax)
+
+    _plot_channel_traces(frequencies, values, ax=ax)
+
+    ax.set_xlabel("Frequency (Hz)")
+    ax.set_ylabel(ylabel)
 
     return ax

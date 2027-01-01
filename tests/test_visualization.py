@@ -5,7 +5,12 @@ import pytest
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 
-from dsp_lab.visualization import _resolve_axes, plot_waveform
+from dsp_lab.spectrum import compute_spectrum
+from dsp_lab.visualization import (
+    _resolve_axes,
+    plot_amplitude_spectrum,
+    plot_waveform,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -453,3 +458,143 @@ def test_plot_waveform_headless_rendering():
     ax = plot_waveform(signal, sample_rate=48000)
 
     ax.figure.canvas.draw()
+
+
+def test_plot_amplitude_spectrum_linear():
+    signal = np.array([1.0, 0.0, 0.0, 0.0])
+    spectrum = compute_spectrum(signal, sample_rate=8)
+
+    ax = plot_amplitude_spectrum(spectrum)
+
+    assert len(ax.lines) == 1
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        [0.0, 2.0, 4.0],
+    )
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        [0.25, 0.5, 0.25],
+    )
+
+    assert ax.get_xlabel() == "Frequency (Hz)"
+    assert ax.get_ylabel() == "Peak amplitude (linear)"
+
+
+def test_plot_amplitude_spectrum_odd_length():
+    signal = np.array([1.0, 0.0, 0.0, 0.0, 0.0])
+    spectrum = compute_spectrum(signal, sample_rate=10)
+
+    ax = plot_amplitude_spectrum(spectrum)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        [0.0, 2.0, 4.0],
+    )
+
+    np.testing.assert_allclose(
+        ax.lines[0].get_ydata(),
+        [0.2, 0.4, 0.4],
+        rtol=1e-14,
+        atol=0.0,
+    )
+
+
+def test_plot_amplitude_spectrum_db():
+    signal = np.array([1.0, 0.0, 0.0, 0.0])
+    spectrum = compute_spectrum(signal, sample_rate=8)
+
+    ax = plot_amplitude_spectrum(spectrum, unit="db")
+
+    expected = 20.0 * np.log10([0.25, 0.5, 0.25])
+
+    np.testing.assert_allclose(
+        ax.lines[0].get_ydata(),
+        expected,
+        rtol=1e-14,
+        atol=0.0,
+    )
+
+    assert ax.get_ylabel() == "Peak amplitude (dBFS)"
+
+
+def test_plot_amplitude_spectrum_default_db_floor():
+    signal = np.full(4, 1e-8)
+    spectrum = compute_spectrum(signal, sample_rate=8)
+
+    ax = plot_amplitude_spectrum(spectrum, unit="db")
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        [-120.0, -120.0, -120.0],
+    )
+
+
+def test_plot_amplitude_spectrum_custom_db_floor():
+    signal = np.full(4, 1e-8)
+    spectrum = compute_spectrum(signal, sample_rate=8)
+
+    ax = plot_amplitude_spectrum(
+        spectrum,
+        unit="db",
+        db_floor=-180.0,
+    )
+
+    np.testing.assert_allclose(
+        ax.lines[0].get_ydata(),
+        [-160.0, -180.0, -180.0],
+        rtol=0.0,
+        atol=1e-12,
+    )
+
+
+def test_plot_amplitude_spectrum_multichannel():
+    signal = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.5, 0.0, 0.0, 0.0],
+        ]
+    )
+
+    spectrum = compute_spectrum(signal, sample_rate=8)
+
+    ax = plot_amplitude_spectrum(spectrum)
+
+    assert len(ax.lines) == 2
+
+    expected = [
+        [0.25, 0.5, 0.25],
+        [0.125, 0.25, 0.125],
+    ]
+
+    for index, line in enumerate(ax.lines):
+        np.testing.assert_array_equal(
+            line.get_xdata(),
+            [0.0, 2.0, 4.0],
+        )
+
+        np.testing.assert_array_equal(
+            line.get_ydata(),
+            expected[index],
+        )
+
+        assert line.get_label() == f"Channel {index + 1}"
+
+    assert ax.get_legend() is not None
+
+
+def test_plot_amplitude_spectrum_single_bin():
+    spectrum = compute_spectrum(
+        np.array([0.5]),
+        sample_rate=48000,
+    )
+
+    ax = plot_amplitude_spectrum(spectrum)
+
+    line = ax.lines[0]
+
+    np.testing.assert_array_equal(line.get_xdata(), [0.0])
+    np.testing.assert_array_equal(line.get_ydata(), [0.5])
+
+    assert line.get_marker() == "o"
