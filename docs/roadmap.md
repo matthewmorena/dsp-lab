@@ -139,22 +139,22 @@ Establish consistent FFT conventions, spectral normalization, frequency coordina
 
 ## M004 — Visualization
 
-**Status:** In Progress
+**Status:** Completed
 
 Provide reusable visualization utilities for waveforms, amplitude spectra, and nonlinear transfer functions.
 
 ### Scope
 
-- [ ] Define and document [visualization conventions](visualization_conventions.md).
-- [ ] Introduce Matplotlib as an optional visualization dependency.
-- [ ] Establish shared figure, axes, channel display, and headless testing conventions.
-- [ ] Implement waveform plotting using the existing signal and time-axis conventions.
-- [ ] Implement one-sided amplitude spectrum plotting in linear and decibel units, including a configurable decibel display floor.
-- [ ] Implement static nonlinear transfer function plotting from evaluated amplitude pairs.
-- [ ] Validate plotted coordinates, amplitude values, channel behavior, axes reuse, and invalid input handling.
-- [ ] Verify headless rendering and numerical core usage without visualization dependencies.
-- [ ] Demonstrate visualization in the existing controlled nonlinear processing comparison.
-- [ ] Document public visualization APIs and usage examples in `docs/api/visualization.md`.
+- [x] Define and document [visualization conventions](visualization_conventions.md).
+- [x] Introduce Matplotlib as an optional visualization dependency.
+- [x] Establish shared figure, axes, channel display, and headless testing conventions.
+- [x] Implement waveform plotting using the existing signal and time-axis conventions.
+- [x] Implement one-sided amplitude spectrum plotting in linear and decibel units, including a configurable decibel display floor.
+- [x] Implement static nonlinear transfer function plotting from evaluated amplitude pairs.
+- [x] Validate plotted coordinates, amplitude values, channel behavior, axes reuse, and invalid input handling.
+- [x] Verify headless rendering and numerical core usage without visualization dependencies.
+- [x] Demonstrate visualization in the [controlled nonlinear processing comparison](../examples/nonlinear_comparison.py).
+- [x] Document [public visualization APIs and usage examples](api/visualization.md).
 
 ### Acceptance Criteria
 

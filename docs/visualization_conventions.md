@@ -357,8 +357,9 @@ spectrum modules remain importable and usable without Matplotlib.
 
 ### Controlled nonlinear comparison
 
-The existing peak-matched tanh experiment from M002 and M003 provides an
-integration example. It should combine:
+The existing peak-matched tanh experiment from M002 and M003 is demonstrated
+in the runnable [nonlinear comparison example](../examples/nonlinear_comparison.py).
+It combines:
 
 - Original and processed waveform traces, displaying a short time interval.
 - Amplitude spectra computed over the complete observation.
@@ -368,8 +369,9 @@ integration example. It should combine:
 
 The example uses a 1 kHz sine at 48 kHz over 0.1 seconds, with a theoretical
 peak amplitude of 0.5 and a tanh drive of 2.0. The 4800-sample observation
-gives 10 Hz FFT bin spacing. Restricting the waveform axes to a shorter
-visible interval does not alter the observation used for spectral analysis.
+gives 10 Hz FFT bin spacing. The example displays the first 3 ms of the
+waveforms while retaining the complete observation for spectral analysis.
+The spectrum display uses the default -120 dBFS floor.
 
 The example illustrates numerical relationships between the processing
 curve, waveform, and harmonic content. It does not establish that the
@@ -388,3 +390,6 @@ responsibility of the existing and future DSP Lab analysis modules.
 
 Changes to the visualization conventions should be documented explicitly
 and accompanied by appropriate tests.
+
+See the [Visualization API](api/visualization.md) for function signatures,
+parameter definitions, and plotting examples.
