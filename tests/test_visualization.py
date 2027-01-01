@@ -5,7 +5,7 @@ import pytest
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 
-from dsp_lab.spectrum import compute_spectrum
+from dsp_lab.spectrum import amplitude_spectrum, compute_spectrum
 from dsp_lab.visualization import (
     _resolve_axes,
     plot_amplitude_spectrum,
@@ -598,3 +598,297 @@ def test_plot_amplitude_spectrum_single_bin():
     np.testing.assert_array_equal(line.get_ydata(), [0.5])
 
     assert line.get_marker() == "o"
+
+
+def test_plot_amplitude_spectrum_hann():
+    signal = np.array([0.0, 0.0, 1.0, 0.0])
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=8,
+        window="hann",
+    )
+
+    ax = plot_amplitude_spectrum(spectrum)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        [0.0, 2.0, 4.0],
+    )
+
+    np.testing.assert_allclose(
+        ax.lines[0].get_ydata(),
+        [0.5, 1.0, 0.5],
+        rtol=1e-14,
+        atol=0.0,
+    )
+
+
+def test_plot_amplitude_spectrum_explicit_single_channel():
+    signal = np.array([[1.0, 0.0, 0.0, 0.0]])
+
+    spectrum = compute_spectrum(signal, sample_rate=8)
+    ax = plot_amplitude_spectrum(spectrum)
+
+    assert len(ax.lines) == 1
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        [0.25, 0.5, 0.25],
+    )
+
+    assert ax.get_legend() is None
+
+
+def test_plot_amplitude_spectrum_above_full_scale():
+    signal = np.full(4, 2.0)
+
+    spectrum = compute_spectrum(signal, sample_rate=8)
+    ax = plot_amplitude_spectrum(spectrum, unit="db")
+
+    assert ax.lines[0].get_ydata()[0] == pytest.approx(20.0 * np.log10(2.0))
+
+
+def test_plot_amplitude_spectrum_linear_ignores_db_floor():
+    signal = np.full(4, 1e-8)
+    spectrum = compute_spectrum(signal, sample_rate=8)
+
+    ax = plot_amplitude_spectrum(
+        spectrum,
+        unit="linear",
+        db_floor=-40.0,
+    )
+
+    np.testing.assert_allclose(
+        ax.lines[0].get_ydata(),
+        [1e-8, 0.0, 0.0],
+        rtol=1e-14,
+        atol=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    "unit, expected",
+    [
+        ("linear", 0.0),
+        ("db", -120.0),
+    ],
+)
+def test_plot_amplitude_spectrum_silence(unit, expected):
+    spectrum = compute_spectrum(
+        np.zeros(4),
+        sample_rate=8,
+    )
+
+    ax = plot_amplitude_spectrum(spectrum, unit=unit)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        np.full(3, expected),
+    )
+
+
+def test_plot_amplitude_spectrum_does_not_mutate_spectrum():
+    spectrum = compute_spectrum(
+        np.full(4, 1e-8),
+        sample_rate=8,
+    )
+
+    original_coefficients = spectrum.coefficients.copy()
+    original_amplitudes = amplitude_spectrum(spectrum)
+
+    plot_amplitude_spectrum(spectrum, unit="db")
+
+    np.testing.assert_array_equal(
+        spectrum.coefficients,
+        original_coefficients,
+    )
+
+    np.testing.assert_array_equal(
+        amplitude_spectrum(spectrum),
+        original_amplitudes,
+    )
+
+    assert not spectrum.coefficients.flags.writeable
+
+
+def test_plot_amplitude_spectrum_does_not_recompute_fft(
+    monkeypatch,
+):
+    spectrum = compute_spectrum(
+        np.array([1.0, 0.0, 0.0, 0.0]),
+        sample_rate=8,
+    )
+
+    def unexpected_fft(*args, **kwargs):
+        pytest.fail("Plotting must not recompute the FFT")
+
+    monkeypatch.setattr(np.fft, "rfft", unexpected_fft)
+
+    plot_amplitude_spectrum(spectrum)
+
+
+def test_plot_amplitude_spectrum_reuses_axes():
+    spectrum = compute_spectrum(
+        np.zeros(4),
+        sample_rate=8,
+    )
+
+    _, ax = plt.subplots()
+    (existing_line,) = ax.plot([0.0, 1.0], [1.0, 0.0])
+    ax.set_xlim(0.0, 2.0)
+
+    result = plot_amplitude_spectrum(spectrum, ax=ax)
+
+    assert result is ax
+    assert len(ax.lines) == 2
+    assert ax.lines[0] is existing_line
+    assert ax.get_xlim() == (0.0, 2.0)
+
+
+def test_plot_amplitude_spectrum_headless_rendering():
+    spectrum = compute_spectrum(
+        np.zeros((2, 4)),
+        sample_rate=8,
+    )
+
+    ax = plot_amplitude_spectrum(spectrum, unit="db")
+
+    ax.figure.canvas.draw()
+
+
+@pytest.mark.parametrize(
+    "spectrum",
+    [None, np.zeros(4), object()],
+)
+def test_plot_amplitude_spectrum_rejects_invalid_spectrum(
+    spectrum,
+):
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(TypeError):
+        plot_amplitude_spectrum(spectrum)
+
+    assert plt.get_fignums() == existing_figures
+
+
+@pytest.mark.parametrize(
+    "unit, exception",
+    [
+        (None, TypeError),
+        (1, TypeError),
+        (True, TypeError),
+        ("", ValueError),
+        ("DB", ValueError),
+        ("power", ValueError),
+    ],
+)
+def test_plot_amplitude_spectrum_rejects_invalid_unit(
+    unit,
+    exception,
+):
+    spectrum = compute_spectrum(
+        np.zeros(4),
+        sample_rate=8,
+    )
+
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(exception):
+        plot_amplitude_spectrum(spectrum, unit=unit)
+
+    assert plt.get_fignums() == existing_figures
+
+
+@pytest.mark.parametrize(
+    "db_floor, exception",
+    [
+        (None, TypeError),
+        (True, TypeError),
+        (np.bool_(True), TypeError),
+        ("-120", TypeError),
+        (1.0 + 0.0j, TypeError),
+        (np.array(-120.0), TypeError),
+        (np.nan, ValueError),
+        (np.inf, ValueError),
+        (-np.inf, ValueError),
+        (10**400, FloatingPointError),
+    ],
+)
+def test_plot_amplitude_spectrum_rejects_invalid_db_floor(
+    db_floor,
+    exception,
+):
+    spectrum = compute_spectrum(
+        np.zeros(4),
+        sample_rate=8,
+    )
+
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(exception):
+        plot_amplitude_spectrum(
+            spectrum,
+            unit="db",
+            db_floor=db_floor,
+        )
+
+    assert plt.get_fignums() == existing_figures
+
+
+def test_plot_amplitude_spectrum_validates_unused_db_floor():
+    spectrum = compute_spectrum(
+        np.zeros(4),
+        sample_rate=8,
+    )
+
+    with pytest.raises(ValueError):
+        plot_amplitude_spectrum(
+            spectrum,
+            unit="linear",
+            db_floor=np.nan,
+        )
+
+
+@pytest.mark.skipif(
+    np.finfo(np.longdouble).max <= np.finfo(np.float64).max,
+    reason="longdouble does not have a wider range than float64",
+)
+def test_plot_amplitude_spectrum_db_floor_extended_overflow():
+    spectrum = compute_spectrum(
+        np.zeros(4),
+        sample_rate=8,
+    )
+
+    with pytest.raises(FloatingPointError):
+        plot_amplitude_spectrum(
+            spectrum,
+            unit="db",
+            db_floor=np.finfo(np.longdouble).max,
+        )
+
+
+def test_plot_amplitude_spectrum_propagates_overflow():
+    amplitude = 0.8 * np.finfo(np.float64).max
+
+    signal = np.array(
+        [
+            0.0,
+            -amplitude,
+            amplitude,
+            amplitude,
+        ]
+    )
+
+    spectrum = compute_spectrum(
+        signal,
+        sample_rate=48000,
+        window="hann",
+    )
+
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(FloatingPointError):
+        plot_amplitude_spectrum(spectrum)
+
+    assert plt.get_fignums() == existing_figures
