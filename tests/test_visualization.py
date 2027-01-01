@@ -9,6 +9,7 @@ from dsp_lab.spectrum import amplitude_spectrum, compute_spectrum
 from dsp_lab.visualization import (
     _resolve_axes,
     plot_amplitude_spectrum,
+    plot_transfer_function,
     plot_waveform,
 )
 
@@ -892,3 +893,401 @@ def test_plot_amplitude_spectrum_propagates_overflow():
         plot_amplitude_spectrum(spectrum)
 
     assert plt.get_fignums() == existing_figures
+
+
+def test_plot_transfer_function_coordinates():
+    inputs = np.array([-1.0, -0.5, 0.0, 0.5, 1.0])
+    outputs = inputs * 0.5
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    assert len(ax.lines) == 1
+
+    line = ax.lines[0]
+
+    np.testing.assert_array_equal(
+        line.get_xdata(),
+        inputs,
+    )
+
+    np.testing.assert_array_equal(
+        line.get_ydata(),
+        outputs,
+    )
+
+
+def test_plot_transfer_function_axis_labels():
+    inputs = np.array([-1.0, 1.0])
+    outputs = inputs.copy()
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    assert ax.get_xlabel() == "Input amplitude (linear)"
+    assert ax.get_ylabel() == "Output amplitude (linear)"
+    assert ax.get_legend() is None
+
+
+def test_plot_transfer_function_nonuniform_coordinates():
+    inputs = np.array([-1.0, -0.75, -0.1, 0.9, 1.0])
+    outputs = np.tanh(inputs)
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        inputs,
+    )
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        outputs,
+    )
+
+
+def test_plot_transfer_function_nonmonotonic_output():
+    inputs = np.array([-1.0, 0.0, 1.0])
+    outputs = np.array([1.0, -1.0, 0.5])
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        outputs,
+    )
+
+
+def test_plot_transfer_function_preserves_amplitudes():
+    inputs = np.array([-2.0, 0.0, 2.0])
+    outputs = np.array([-4.0, 0.0, 3.0])
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        inputs,
+    )
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        outputs,
+    )
+
+
+def test_plot_transfer_function_two_points():
+    inputs = np.array([-1.0, 1.0])
+    outputs = np.array([-0.5, 0.5])
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    assert len(ax.lines) == 1
+    assert ax.lines[0].get_xdata().size == 2
+    assert ax.lines[0].get_ydata().size == 2
+
+
+def test_plot_transfer_function_reuses_axes():
+    inputs = np.array([-1.0, 0.0, 1.0])
+    outputs = np.tanh(inputs)
+
+    _, ax = plt.subplots()
+
+    (existing_line,) = ax.plot(inputs, inputs)
+    ax.set_xlim(-2.0, 2.0)
+    ax.set_ylim(-2.0, 2.0)
+
+    result = plot_transfer_function(
+        inputs,
+        outputs,
+        ax=ax,
+    )
+
+    assert result is ax
+    assert len(ax.lines) == 2
+    assert ax.lines[0] is existing_line
+    assert ax.get_xlim() == (-2.0, 2.0)
+    assert ax.get_ylim() == (-2.0, 2.0)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_plot_transfer_function_supported_dtypes(dtype):
+    inputs = np.array([-0.9, 0.1, 0.9], dtype=dtype)
+    outputs = np.array([-0.7, 0.0, 0.7], dtype=dtype)
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        inputs.astype(np.float64),
+    )
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        outputs.astype(np.float64),
+    )
+
+
+def test_plot_transfer_function_read_only_noncontiguous():
+    input_base = np.array([-1.0, 9.0, 0.0, 9.0, 1.0, 9.0])
+    output_base = np.array([-0.5, 9.0, 0.0, 9.0, 0.5, 9.0])
+
+    inputs = input_base[::2]
+    outputs = output_base[::2]
+
+    inputs.setflags(write=False)
+    outputs.setflags(write=False)
+
+    assert not inputs.flags.c_contiguous
+    assert not outputs.flags.c_contiguous
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        inputs,
+    )
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        outputs,
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_plot_transfer_function_non_native_byte_order(dtype):
+    swapped_dtype = np.dtype(dtype).newbyteorder("S")
+
+    inputs = np.array(
+        [-1.0, 0.0, 1.0],
+        dtype=swapped_dtype,
+    )
+
+    outputs = np.array(
+        [-0.5, 0.0, 0.5],
+        dtype=swapped_dtype,
+    )
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        inputs,
+    )
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        outputs,
+    )
+
+
+def test_plot_transfer_function_does_not_mutate_inputs():
+    inputs = np.array([-2.0, 0.0, 2.0])
+    outputs = np.array([-1.0, 0.0, 1.0])
+
+    original_inputs = inputs.copy()
+    original_outputs = outputs.copy()
+
+    plot_transfer_function(inputs, outputs)
+
+    np.testing.assert_array_equal(inputs, original_inputs)
+    np.testing.assert_array_equal(outputs, original_outputs)
+
+
+def test_plot_transfer_function_rejects_mismatched_shapes():
+    inputs = np.array([-1.0, 0.0, 1.0])
+    outputs = np.array([-0.5, 0.5])
+
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(ValueError):
+        plot_transfer_function(inputs, outputs)
+
+    assert plt.get_fignums() == existing_figures
+
+
+def test_plot_transfer_function_rejects_single_point():
+    inputs = np.array([0.0])
+    outputs = np.array([0.0])
+
+    with pytest.raises(ValueError):
+        plot_transfer_function(inputs, outputs)
+
+
+@pytest.mark.parametrize(
+    "inputs",
+    [
+        pytest.param(
+            np.array([0.0, 0.0, 1.0]),
+            id="duplicate",
+        ),
+        pytest.param(
+            np.array([1.0, 0.0, -1.0]),
+            id="descending",
+        ),
+        pytest.param(
+            np.array([-1.0, 1.0, 0.0]),
+            id="unordered",
+        ),
+        pytest.param(
+            np.array([-0.0, 0.0]),
+            id="signed-zero-duplicate",
+        ),
+    ],
+)
+def test_plot_transfer_function_rejects_unordered_inputs(inputs):
+    outputs = np.zeros_like(inputs)
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(ValueError):
+        plot_transfer_function(inputs, outputs)
+
+    assert plt.get_fignums() == existing_figures
+
+
+@pytest.mark.parametrize("coordinate", ["input", "output"])
+@pytest.mark.parametrize(
+    "invalid, exception",
+    [
+        pytest.param(
+            [0.0, 1.0],
+            TypeError,
+            id="list",
+        ),
+        pytest.param(
+            np.array([0, 1]),
+            TypeError,
+            id="integer-dtype",
+        ),
+        pytest.param(
+            np.array([0.0, 1.0], dtype=np.float16),
+            TypeError,
+            id="float16-dtype",
+        ),
+        pytest.param(
+            np.array([0.0j, 1.0j]),
+            TypeError,
+            id="complex-dtype",
+        ),
+        pytest.param(
+            np.ma.array([0.0, 1.0]),
+            TypeError,
+            id="masked-array",
+        ),
+        pytest.param(
+            np.array(0.0),
+            ValueError,
+            id="scalar",
+        ),
+        pytest.param(
+            np.empty(0),
+            ValueError,
+            id="empty",
+        ),
+        pytest.param(
+            np.array([[0.0, 1.0]]),
+            ValueError,
+            id="two-dimensional",
+        ),
+        pytest.param(
+            np.array([0.0, np.nan]),
+            ValueError,
+            id="nan",
+        ),
+        pytest.param(
+            np.array([0.0, np.inf]),
+            ValueError,
+            id="positive-infinity",
+        ),
+        pytest.param(
+            np.array([-np.inf, 0.0]),
+            ValueError,
+            id="negative-infinity",
+        ),
+    ],
+)
+def test_plot_transfer_function_rejects_invalid_coordinates(
+    coordinate,
+    invalid,
+    exception,
+):
+    valid = np.array([0.0, 1.0])
+
+    if coordinate == "input":
+        inputs, outputs = invalid, valid
+    else:
+        inputs, outputs = valid, invalid
+
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(exception):
+        plot_transfer_function(inputs, outputs)
+
+    assert plt.get_fignums() == existing_figures
+
+
+def test_plot_transfer_function_extreme_finite_coordinates():
+    largest = np.finfo(np.float64).max
+
+    inputs = np.array([-largest, largest])
+    outputs = np.array([-1.0, 1.0])
+
+    _, ax = plt.subplots()
+
+    ax.set_xlim(-1.0, 1.0)
+    ax.set_ylim(-1.0, 1.0)
+
+    with np.errstate(over="raise"):
+        result = plot_transfer_function(
+            inputs,
+            outputs,
+            ax=ax,
+        )
+
+    np.testing.assert_array_equal(
+        result.lines[0].get_xdata(),
+        inputs,
+    )
+
+    np.testing.assert_array_equal(
+        result.lines[0].get_ydata(),
+        outputs,
+    )
+
+
+def test_plot_transfer_function_rejects_invalid_axes():
+    inputs = np.array([-1.0, 1.0])
+    outputs = np.array([-0.5, 0.5])
+
+    with pytest.raises(TypeError):
+        plot_transfer_function(
+            inputs,
+            outputs,
+            ax=object(),
+        )
+
+
+def test_plot_transfer_function_invalid_input_preserves_axes():
+    inputs = np.array([0.0, 0.0])
+    outputs = np.array([0.0, 1.0])
+
+    _, ax = plt.subplots()
+
+    (existing_line,) = ax.plot([-1.0, 1.0], [-1.0, 1.0])
+
+    ax.set_xlabel("Existing x label")
+    ax.set_ylabel("Existing y label")
+
+    with pytest.raises(ValueError):
+        plot_transfer_function(inputs, outputs, ax=ax)
+
+    assert len(ax.lines) == 1
+    assert ax.lines[0] is existing_line
+    assert ax.get_xlabel() == "Existing x label"
+    assert ax.get_ylabel() == "Existing y label"
+
+
+def test_plot_transfer_function_headless_rendering():
+    inputs = np.linspace(-1.0, 1.0, 101)
+    outputs = np.tanh(inputs)
+
+    ax = plot_transfer_function(inputs, outputs)
+
+    ax.figure.canvas.draw()

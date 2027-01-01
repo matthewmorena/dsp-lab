@@ -176,3 +176,56 @@ def plot_amplitude_spectrum(
     ax.set_ylabel(ylabel)
 
     return ax
+
+
+def plot_transfer_function(
+    input_amplitudes: NDArray,
+    output_amplitudes: NDArray,
+    *,
+    ax: Axes | None = None,
+) -> Axes:
+    """Plot evaluated input and output amplitude pairs.
+
+    Parameters
+    ----------
+    input_amplitudes : ndarray
+        Strictly increasing, one-dimensional input amplitudes.
+    output_amplitudes : ndarray
+        Corresponding one-dimensional output amplitudes.
+    ax : Axes or None, optional
+        Existing axes on which to plot. If None, a new figure
+        and axes are created.
+
+    Returns
+    -------
+    Axes
+        The axes containing the transfer curve.
+
+    Notes
+    -----
+    Both arrays must contain at least two finite floating-point
+    values and have matching shapes.
+    """
+    inputs = _validate_signal(input_amplitudes)
+    outputs = _validate_signal(output_amplitudes)
+
+    if inputs.ndim != 1 or outputs.ndim != 1:
+        raise ValueError("Transfer coordinates must be one-dimensional")
+
+    if inputs.shape != outputs.shape:
+        raise ValueError("Transfer coordinates must have matching shapes")
+
+    if inputs.size < 2:
+        raise ValueError("Transfer coordinates must contain at least two points")
+
+    if not np.all(inputs[1:] > inputs[:-1]):
+        raise ValueError("Input amplitudes must be strictly increasing")
+
+    ax = _resolve_axes(ax)
+
+    ax.plot(inputs, outputs)
+
+    ax.set_xlabel("Input amplitude (linear)")
+    ax.set_ylabel("Output amplitude (linear)")
+
+    return ax
