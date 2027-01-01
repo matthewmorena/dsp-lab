@@ -139,9 +139,44 @@ Establish consistent FFT conventions, spectral normalization, frequency coordina
 
 ## M004 — Visualization
 
-**Status:** Planned
+**Status:** Completed
 
 Provide reusable visualization utilities for waveforms, amplitude spectra, and nonlinear transfer functions.
+
+### Scope
+
+- [x] Define and document [visualization conventions](visualization_conventions.md).
+- [x] Introduce Matplotlib as an optional visualization dependency.
+- [x] Establish shared figure, axes, channel display, and headless testing conventions.
+- [x] Implement waveform plotting using the existing signal and time-axis conventions.
+- [x] Implement one-sided amplitude spectrum plotting in linear and decibel units, including a configurable decibel display floor.
+- [x] Implement static nonlinear transfer function plotting from evaluated amplitude pairs.
+- [x] Validate plotted coordinates, amplitude values, channel behavior, axes reuse, and invalid input handling.
+- [x] Verify headless rendering and numerical core usage without visualization dependencies.
+- [x] Demonstrate visualization in the [controlled nonlinear processing comparison](../examples/nonlinear_comparison.py).
+- [x] Document [public visualization APIs and usage examples](api/visualization.md).
+
+### Acceptance Criteria
+
+- Waveform, amplitude spectrum, and transfer function utilities render independently and can be composed on caller-provided Matplotlib axes.
+- Plotted coordinates, units, and values follow the established signal, measurement, and spectral conventions.
+- Mono, explicit single-channel, and multichannel observations are displayed consistently, preserving channel independence and order.
+- Spectrum plotting reuses existing spectral results and amplitude conversions without recomputing the FFT; the decibel display floor affects rendering only.
+- Transfer function plotting preserves the supplied input/output pairs and rejects unsupported or invalid coordinates.
+- Plotting does not mutate inputs or analysis results, implicitly normalize signals, control figure display or export, or modify global Matplotlib configuration.
+- The numerical core remains installable and usable with NumPy alone; full visualization tests run with the optional plotting dependency in a headless environment.
+- The controlled nonlinear processing example demonstrates the relationship between waveform shape, spectral content, static transfer behavior, and existing measurements.
+- Automated tests, linting, formatting, package builds, and CI checks pass.
+
+### Out of Scope
+
+- Reusable nonlinear processing algorithms and implicit transfer function estimation from time-domain signals.
+- Stateful transfer behavior, hysteresis, and trajectory plots.
+- THD, THD+N, intermodulation distortion, and aliasing measurements.
+- Spectrograms, phase plots, power spectra, and power spectral density.
+- Dedicated logarithmic frequency plotting, interpolation, and off-bin spectrum estimation.
+- Custom styling systems, interactive dashboards, real-time visualization, and large-signal rendering optimizations.
+- Experiment orchestration, automatic reporting, and audio file I/O.
 
 ## M005 — Nonlinear Distortion Analysis
 

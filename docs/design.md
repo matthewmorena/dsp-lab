@@ -71,3 +71,13 @@ DSP Lab retains unnormalized one-sided complex FFT coefficients together with th
 The conventions governing frequency coordinates, window definitions, coherent gain, amplitude normalization, harmonic alignment, and numerical precision are defined in [Spectral Conventions](spectral_conventions.md).
 
 These conventions build on the foundational signal and measurement contracts, preserving channel independence and enabling consistent comparisons between time-domain and frequency-domain measurements.
+
+## Visualization Conventions
+
+DSP Lab provides an optional Matplotlib-based visualization layer for inspecting time-domain signals, normalized amplitude spectra, and static nonlinear transfer curves.
+
+Visualization consumes the existing numerical results rather than implementing independent coordinate generation, Fourier transforms, amplitude normalization, or level conversions. Display-specific transformations, such as the decibel floor, are isolated from numerical measurements and do not modify the underlying inputs or analysis results.
+
+Plotting functions support composition through caller-provided Matplotlib axes. DSP Lab is responsible for representing the supplied data consistently; figure presentation, layout, styling, and export remain caller responsibilities. Matplotlib is an optional dependency, keeping the numerical core independent of plotting infrastructure.
+
+The visualization contract is defined in [Visualization Conventions](visualization_conventions.md). The public interfaces and usage examples are documented in the [Visualization API](api/visualization.md).
