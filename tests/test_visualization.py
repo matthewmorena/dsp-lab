@@ -1,10 +1,11 @@
 """Tests for visualization utilities."""
 
+import numpy as np
 import pytest
 from matplotlib import pyplot as plt
 from matplotlib.axes import Axes
 
-from dsp_lab.visualization import _resolve_axes
+from dsp_lab.visualization import _resolve_axes, plot_waveform
 
 
 @pytest.fixture(autouse=True)
@@ -71,3 +72,384 @@ def test_resolve_axes_rejects_figure():
 
     with pytest.raises(TypeError):
         _resolve_axes(fig)
+
+
+def test_plot_waveform_mono():
+    signal = np.array([0.0, 0.5, -0.5, 0.0])
+
+    ax = plot_waveform(signal, sample_rate=4)
+
+    assert len(ax.lines) == 1
+
+    line = ax.lines[0]
+
+    np.testing.assert_array_equal(
+        line.get_xdata(),
+        [0.0, 0.25, 0.5, 0.75],
+    )
+    np.testing.assert_array_equal(
+        line.get_ydata(),
+        signal,
+    )
+
+
+def test_plot_waveform_axis_labels():
+    ax = plot_waveform(
+        np.zeros(4),
+        sample_rate=48000,
+    )
+
+    assert ax.get_xlabel() == "Time (s)"
+    assert ax.get_ylabel() == "Amplitude (linear)"
+
+
+def test_plot_waveform_explicit_single_channel():
+    signal = np.array([[0.0, 0.5, -0.5]])
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    assert len(ax.lines) == 1
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        signal[0],
+    )
+
+    assert ax.get_legend() is None
+
+
+def test_plot_waveform_multichannel():
+    signal = np.array(
+        [
+            [0.0, 0.5, -0.5],
+            [0.0, 0.25, -0.25],
+            [0.0, 0.75, -0.75],
+        ]
+    )
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    assert len(ax.lines) == 3
+
+    for index, line in enumerate(ax.lines):
+        np.testing.assert_array_equal(
+            line.get_ydata(),
+            signal[index],
+        )
+
+        np.testing.assert_array_equal(
+            line.get_xdata(),
+            np.arange(3) / 48000,
+        )
+
+        assert line.get_label() == f"Channel {index + 1}"
+
+    legend = ax.get_legend()
+
+    assert legend is not None
+    assert [text.get_text() for text in legend.get_texts()] == [
+        "Channel 1",
+        "Channel 2",
+        "Channel 3",
+    ]
+
+
+def test_plot_waveform_preserves_amplitudes():
+    signal = np.array([-2.0, -1.0, 0.5, 1.0, 2.0])
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        signal,
+    )
+
+
+def test_plot_waveform_single_sample():
+    signal = np.array([0.5])
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    line = ax.lines[0]
+
+    np.testing.assert_array_equal(line.get_xdata(), [0.0])
+    np.testing.assert_array_equal(line.get_ydata(), [0.5])
+
+    assert line.get_marker() == "o"
+
+
+def test_plot_waveform_reuses_axes():
+    _, ax = plt.subplots()
+
+    (existing_line,) = ax.plot(
+        [0.0, 1.0],
+        [1.0, 0.0],
+    )
+
+    ax.set_xlim(0.0, 0.5)
+
+    result = plot_waveform(
+        np.zeros(4),
+        sample_rate=48000,
+        ax=ax,
+    )
+
+    assert result is ax
+    assert len(ax.lines) == 2
+    assert ax.lines[0] is existing_line
+    assert ax.get_xlim() == (0.0, 0.5)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_plot_waveform_supported_dtypes(dtype):
+    signal = np.array([0.0, 0.1, -0.4, 0.7], dtype=dtype)
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        signal.astype(np.float64),
+    )
+
+
+def test_plot_waveform_read_only_noncontiguous_signal():
+    base = np.arange(16, dtype=np.float32).reshape(2, 8)
+    signal = base[:, ::2]
+
+    signal.setflags(write=False)
+
+    assert not signal.flags.c_contiguous
+    assert not signal.flags.writeable
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    assert len(ax.lines) == 2
+
+    for index, line in enumerate(ax.lines):
+        np.testing.assert_array_equal(
+            line.get_ydata(),
+            signal[index],
+        )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_plot_waveform_non_native_byte_order(dtype):
+    swapped_dtype = np.dtype(dtype).newbyteorder("S")
+
+    signal = np.array(
+        [0.0, 0.5, -0.5],
+        dtype=swapped_dtype,
+    )
+
+    assert not signal.dtype.isnative
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        signal,
+    )
+
+
+@pytest.mark.parametrize("amplitude", [0.0, -0.25, 0.5])
+def test_plot_waveform_constant_signal(amplitude):
+    signal = np.full(5, amplitude)
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_ydata(),
+        signal,
+    )
+
+
+def test_plot_waveform_numpy_integer_sample_rate():
+    signal = np.zeros(4)
+
+    ax = plot_waveform(
+        signal,
+        sample_rate=np.int64(4),
+    )
+
+    np.testing.assert_array_equal(
+        ax.lines[0].get_xdata(),
+        [0.0, 0.25, 0.5, 0.75],
+    )
+
+
+def test_plot_waveform_does_not_mutate_input():
+    signal = np.array(
+        [
+            [0.0, 0.5, -0.5],
+            [0.0, 2.0, -2.0],
+        ]
+    )
+
+    original = signal.copy()
+
+    plot_waveform(signal, sample_rate=48000)
+
+    np.testing.assert_array_equal(signal, original)
+
+
+@pytest.mark.parametrize(
+    "signal, exception",
+    [
+        pytest.param(
+            [0.0, 0.5],
+            TypeError,
+            id="list",
+        ),
+        pytest.param(
+            np.array([0, 1]),
+            TypeError,
+            id="integer-dtype",
+        ),
+        pytest.param(
+            np.array([0.0], dtype=np.float16),
+            TypeError,
+            id="float16-dtype",
+        ),
+        pytest.param(
+            np.array([1.0 + 0.0j]),
+            TypeError,
+            id="complex-dtype",
+        ),
+        pytest.param(
+            np.ma.array([0.0, 0.5]),
+            TypeError,
+            id="masked-array",
+        ),
+        pytest.param(
+            np.array(0.0),
+            ValueError,
+            id="scalar-array",
+        ),
+        pytest.param(
+            np.empty(0),
+            ValueError,
+            id="empty-mono",
+        ),
+        pytest.param(
+            np.empty((0, 4)),
+            ValueError,
+            id="empty-channel-dimension",
+        ),
+        pytest.param(
+            np.empty((2, 0)),
+            ValueError,
+            id="empty-sample-dimension",
+        ),
+        pytest.param(
+            np.zeros((2, 2, 4)),
+            ValueError,
+            id="three-dimensional",
+        ),
+        pytest.param(
+            np.array([0.0, np.nan]),
+            ValueError,
+            id="nan",
+        ),
+        pytest.param(
+            np.array([0.0, np.inf]),
+            ValueError,
+            id="positive-infinity",
+        ),
+        pytest.param(
+            np.array([0.0, -np.inf]),
+            ValueError,
+            id="negative-infinity",
+        ),
+    ],
+)
+def test_plot_waveform_rejects_invalid_signal(signal, exception):
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(exception):
+        plot_waveform(signal, sample_rate=48000)
+
+    assert plt.get_fignums() == existing_figures
+
+
+@pytest.mark.parametrize(
+    "sample_rate, exception",
+    [
+        (0, ValueError),
+        (-48000, ValueError),
+        (48000.0, TypeError),
+        ("48000", TypeError),
+        (True, TypeError),
+        (np.bool_(True), TypeError),
+    ],
+)
+def test_plot_waveform_rejects_invalid_sample_rate(
+    sample_rate,
+    exception,
+):
+    signal = np.zeros(4)
+    existing_figures = plt.get_fignums()
+
+    with pytest.raises(exception):
+        plot_waveform(
+            signal,
+            sample_rate=sample_rate,
+        )
+
+    assert plt.get_fignums() == existing_figures
+
+
+def test_plot_waveform_rejects_invalid_axes():
+    signal = np.zeros(4)
+
+    with pytest.raises(TypeError):
+        plot_waveform(
+            signal,
+            sample_rate=48000,
+            ax=object(),
+        )
+
+
+@pytest.mark.parametrize(
+    "signal, sample_rate",
+    [
+        (np.array([np.nan]), 48000),
+        (np.zeros(4), 0),
+    ],
+)
+def test_plot_waveform_invalid_input_preserves_axes(
+    signal,
+    sample_rate,
+):
+    _, ax = plt.subplots()
+
+    (existing_line,) = ax.plot([0.0, 1.0], [1.0, 0.0])
+
+    ax.set_xlabel("Existing x label")
+    ax.set_ylabel("Existing y label")
+    ax.set_xlim(-1.0, 2.0)
+
+    with pytest.raises(ValueError):
+        plot_waveform(
+            signal,
+            sample_rate=sample_rate,
+            ax=ax,
+        )
+
+    assert len(ax.lines) == 1
+    assert ax.lines[0] is existing_line
+    assert ax.get_xlabel() == "Existing x label"
+    assert ax.get_ylabel() == "Existing y label"
+    assert ax.get_xlim() == (-1.0, 2.0)
+
+
+def test_plot_waveform_headless_rendering():
+    signal = np.array(
+        [
+            [0.0, 0.5, -0.5],
+            [0.0, 0.25, -0.25],
+        ]
+    )
+
+    ax = plot_waveform(signal, sample_rate=48000)
+
+    ax.figure.canvas.draw()
