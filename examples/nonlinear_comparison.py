@@ -71,17 +71,9 @@ def main() -> None:
 
     print(f"{'Measurement':<24}{'Original':>12}{'Processed':>12}")
 
-    print(
-        f"{'Sample peak':<24}"
-        f"{peak_amplitude(original):>12.4f}"
-        f"{peak_amplitude(processed):>12.4f}"
-    )
+    print(f"{'Sample peak':<24}{peak_amplitude(original):>12.4f}{peak_amplitude(processed):>12.4f}")
 
-    print(
-        f"{'RMS amplitude':<24}"
-        f"{rms_amplitude(original):>12.4f}"
-        f"{rms_amplitude(processed):>12.4f}"
-    )
+    print(f"{'RMS amplitude':<24}{rms_amplitude(original):>12.4f}{rms_amplitude(processed):>12.4f}")
 
     print(
         f"{'Crest factor (dB)':<24}"
@@ -180,6 +172,7 @@ def main() -> None:
     spectrum_ax.legend()
 
     plt.show()
+
 
 if __name__ == "__main__":
     main()
