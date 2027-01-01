@@ -44,3 +44,61 @@ jobs:
 
       - name: Build package
         run: python -m build
+
+  core-only:
+    name: Core-only installation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install numerical core
+        run: |
+          python -m venv "$RUNNER_TEMP/dsp-lab-core"
+          "$RUNNER_TEMP/dsp-lab-core/bin/python" -m pip install .
+          "$RUNNER_TEMP/dsp-lab-core/bin/python" -m pip check
+
+      - name: Verify numerical core
+        run: |
+          "$RUNNER_TEMP/dsp-lab-core/bin/python" - <<'PY'
+          import importlib.util
+
+          import numpy as np
+
+          import dsp_lab
+          from dsp_lab.metrics import peak_amplitude
+          from dsp_lab.signals import sine
+          from dsp_lab.spectrum import (
+              amplitude_spectrum,
+              compute_spectrum,
+          )
+
+          assert importlib.util.find_spec("matplotlib") is None
+
+          signal = sine(
+              frequency=2,
+              sample_rate=8,
+              num_samples=4,
+              amplitude=0.5,
+          )
+
+          np.testing.assert_allclose(
+              peak_amplitude(signal),
+              0.5,
+          )
+
+          spectrum = compute_spectrum(signal, sample_rate=8)
+
+          np.testing.assert_allclose(
+              amplitude_spectrum(spectrum),
+              [0.0, 0.5, 0.0],
+              atol=1e-14,
+              rtol=0.0,
+          )
+          PY
